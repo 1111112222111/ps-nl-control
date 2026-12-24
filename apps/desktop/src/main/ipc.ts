@@ -2,6 +2,7 @@ import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from "electron";
 import { photoshop, validateConfig, record, type Config, type Status } from "@ps/protocol";
 import type { Controller } from "./core/controller";
 import type { ConfigStore } from "./config-store";
+import { setBarHeight } from "./window";
 
 export function applyConfig(next: Config, registered: string, bind: (key: string) => boolean,
   unregister: (key: string) => void, store: Pick<ConfigStore, "save">) {
@@ -25,7 +26,6 @@ export function registerIpc(ipc: IpcMain, bar: BrowserWindow, workspace: () => B
         !event.senderFrame || event.senderFrame !== window.webContents.mainFrame) throw new Error("窗口无权执行此操作");
   }
   const { library } = store;
-  let lastBarHeight = 0;
   let pinned = false;
   ipc.handle("status", event => { guard(event, bar); return status(); });
   ipc.handle("hide", event => { guard(event, bar); bar.hide(); });
@@ -45,14 +45,7 @@ export function registerIpc(ipc: IpcMain, bar: BrowserWindow, workspace: () => B
   });
   ipc.handle("height", (event, height) => {
     guard(event, bar);
-    if (Number.isFinite(height)) {
-      const clamped = Math.min(540, Math.max(96, Math.ceil(height)));
-      if (clamped !== lastBarHeight) {
-        lastBarHeight = clamped;
-        // 固定宽度并使用 setContentSize，避免 Windows DPI 缩放下每次重开导致窗口变大。
-        bar.setContentSize(500, clamped);
-      }
-    }
+    if (Number.isFinite(height)) setBarHeight(bar, height);
   });
   ipc.handle("workspace", event => { guard(event, bar); bar.hide(); openWorkspace(); });
   ipc.handle("submit", (event, text) => {

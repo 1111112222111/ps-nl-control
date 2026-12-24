@@ -43,7 +43,7 @@ function fixture() {
   const script = readFileSync(new URL("../dist/renderer/command-bar/main.js",import.meta.url),"utf8");
   runInNewContext(script,{window,document,ResizeObserver:class {observe(){}}});
   return {
-    start(){ready();input.value="铅笔";}, input, submitted, message, restore,
+    start(){ready();input.value="铅笔";}, input, submitted, message, restore, ps,
     key:(key,extra={})=>document.keydown({target:input,key,preventDefault(){},...extra}),
     state:()=>body.dataset.state, autoHide:()=>hide, result:value=>{outcome=value;}
   };
@@ -83,6 +83,50 @@ test("restore-error 保留原输入、忽略过期响应，未命中与停用不
   f.key("Escape");
   assert.equal(f.state(),"Hidden");
 });
+test("悬浮框预览显示匹配层级，丢弃晚到的旧预览", async () => {
+  const f = fixture(), pending = [];
+  f.ps.testCommand = () => new Promise(resolve=>pending.push(resolve));
+  f.start();
+  for (const text of ["切换画笔","切换为铅笔"]) {
+    f.input.value = text;
+    f.input.oninput();
+  }
+  pending[1]({state:"Success",route:"L1.5",message:"已匹配「铅笔工具」 · switch_tool"});
+  await flush();
+  assert.equal(f.message.textContent,"已匹配「铅笔工具」 [L1.5]");
+  pending[0]({state:"Success",route:"L1",message:"已匹配「画笔工具」 · switch_tool"});
+  await flush();
+  assert.equal(f.message.textContent,"已匹配「铅笔工具」 [L1.5]");
+  assert.deepEqual(f.submitted,[]);
+});
+
+test("多行粘贴被阻止且保留原值，过期预览不能覆盖提示，单行粘贴放行", async () => {
+  const f = fixture();
+  function paste(text) {
+    const event = new Event("paste",{cancelable:true});
+    event.clipboardData = {getData:format=>format==="text/plain" ? text : ""};
+    f.input.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  f.ps.testCommand = async ()=>({state:"Success",route:"L1.5",message:"已匹配「铅笔工具」"});
+  f.start();
+  f.input.oninput();
+  for (const text of ["切换为\n铅笔","切换为铅笔\r撤销","\r\n切换铅笔","切换铅笔\n"]) {
+    assert.equal(paste(text),true);
+    await flush();
+    assert.equal(f.input.value,"铅笔");
+    assert.equal(f.message.textContent,"暂不支持粘贴多行指令");
+  }
+  assert.equal(paste("新建图层 My Layer"),false);
+  assert.deepEqual(f.submitted,[]);
+  f.key("Enter");
+  assert.equal(paste("切换为\n铅笔"),true);
+  assert.equal(f.state(),"Processing");
+  await flush();
+  assert.equal(f.state(),"Success");
+  assert.deepEqual(f.submitted,["铅笔"]);
+});
+
 test("渲染脚本使用安全 DOM 和严格 CSP", () => {
   for (const page of ["command-bar","workspace"]) {
     const read = file => readFileSync(new URL("../dist/renderer/"+page+"/"+file, import.meta.url),"utf8");

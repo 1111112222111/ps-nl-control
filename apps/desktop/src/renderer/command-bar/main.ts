@@ -42,7 +42,7 @@
     if (!input.value.trim() || composing) return;
     void api.testCommand(input.value).then(result => {
       if (current !== generation) return;
-      message.textContent = result.state === "Success" ? result.message.split(" · ")[0]
+      message.textContent = result.state === "Success" ? result.message.split(" · ")[0] + " [" + result.route + "]"
         : result.state === "NotFound" ? "按 Enter 尝试语义识别" : result.message;
     }).catch(() => {});
   }
@@ -98,6 +98,13 @@
 
   input.addEventListener("compositionstart", () => { composing = true; window.clearTimeout(timer); });
   input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("paste", event => {
+    if (!/[\r\n]/.test(event.clipboardData?.getData("text/plain") ?? "")) return;
+    event.preventDefault();
+    if (state === "Processing") return;
+    generation++;
+    transition("Error", "暂不支持粘贴多行指令");
+  });
   input.oninput = () => { selected = -1; preview(); renderHistory(); };
   document.addEventListener("keydown", event => {
     if (event.isComposing || composing || event.keyCode === 229) return;

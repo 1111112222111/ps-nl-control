@@ -12,7 +12,7 @@ export type PluginEvent =
   | { type: "presets_synced"; presets: Preset[] }
   | { type: "context_changed"; context: Context };
 export type Result =
-  | { state: "Success"; message: string; route: "L1" | "L2" }
+  | { state: "Success"; message: string; route: "L1" | "L1.5" | "L2" }
   | { state: "NotFound" | "Disabled" | "Error"; message: string };
 export type Preview = { state: "Preview"; command: Command } | Exclude<Result, { state: "Success" }>;
 export type Status = { connected: boolean; count: number; autoHideMs: number; hasKey: boolean };

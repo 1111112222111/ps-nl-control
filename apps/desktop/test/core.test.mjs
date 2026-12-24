@@ -12,7 +12,7 @@ import { ConfigStore } from "../dist/main/config-store.js";
 import { applyConfig, registerIpc } from "../dist/main/ipc.js";
 import { buildHotkeyScript, runPowerShell, sendHotkey } from "../dist/main/win-hotkey-sender.js";
 import { defaults, defaultLibrary } from "@ps/protocol";
-import { routeL1 } from "../dist/main/core/router-l1.js";
+import { routeL1, routeL1WithSource } from "../dist/main/core/router-l1.js";
 import { routeL2, parseCalls } from "../dist/main/core/router-l2.js";
 import { Controller } from "../dist/main/core/controller.js";
 import { PhotoshopAdapter } from "../dist/main/core/ps-adapter.js";
@@ -73,6 +73,140 @@ test("L1 数值、原始名称与复合指令回退，不做模糊猜测", () =>
   assert.deepEqual(local("新建图层名为Ink，混合模式为正片叠底").args,{operation:"create",name:"Ink",blendMode:"multiply"});
   for (const text of ["新建图层 线稿并复制","水彩湿边笔","切铅笔","新建图层再把大小调到10"]) assert.equal(local(text),undefined);
 });
+const localRoute = (text, items = defaultLibrary().apps[0].items) =>
+  routeL1WithSource(text, items, {allowSimilar:true});
+const candidate = (trigger, id = "one", name = "快捷键") => ({...shortcut, id, trigger, name});
+
+test("L1 优先保留原参数，L1.5 先统一动词再去前缀和虚词，空键不匹配", () => {
+  assert.equal(localRoute(" 切换，铅笔！").route,"L1");
+  assert.equal(localRoute("调整图层不透明度").route,"L1");
+  const layer = localRoute(" 新建图层 My Layer ",[candidate("新建图层MyLayer吧")]);
+  assert.equal(layer.route,"L1");
+  assert.equal(layer.match.command.args.name,"My Layer");
+  for (const text of ["切换为铅笔","帮我切换到铅笔","切到铅笔","请使用铅笔","麻烦帮我选用一下铅笔吧",
+      "给我换成铅笔","我想改为铅笔","我要切成铅笔","请 切换到 铅笔！","请铅笔工具"]) {
+    const result = localRoute(text);
+    assert.equal(result?.route,"L1.5",text);
+    assert.equal(result.match.id,"pencil",text);
+  }
+  assert.equal(localRoute("请一下",[candidate("帮我","empty","吧")]),undefined);
+  assert.equal(localRoute("请甲",[candidate("甲乙")]),undefined);
+  assert.equal(localRoute("请甲",[candidate("甲")]).match.id,"one");
+  assert.equal(localRoute("请合并当前图层",[candidate("合并当前图层")]).route,"L1.5");
+});
+
+test("L1.5 Dice 按重复次数取交集，包含 0.72 得分和 0.12 分差边界", () => {
+  assert.equal(localRoute("复制作当前图层").match.id,"duplicate"); // 8/11
+  assert.equal(localRoute("aaaaab",[candidate("aaaaac")]).route,"L1.5"); // 8/10
+  assert.equal(localRoute("aaaaaab",[candidate("aaab")]),undefined); // 6/9
+  const query = "abcdefghijklmn";
+  const best = candidate("abcdefghijxyz"); // 18/25 = 0.72
+  const next = candidate("abcdefgz","two"); // 12/20 = 0.60
+  const close = candidate("abcdefghxy","three"); // 14/22，分差不足 0.12
+  assert.equal(localRoute(query,[best]).route,"L1.5");
+  assert.equal(localRoute(query,[candidate("abcdefghijxyzw")]),undefined); // 18/26
+  for (const items of [[next,best],[best,next]]) assert.equal(localRoute(query,items).match.id,"one");
+  assert.equal(localRoute(query,[best,next,close]),undefined);
+});
+
+test("L1.5 按 id 合并名称与触发语，归一化冲突和相似度并列均回退", async () => {
+  const same = candidate("切换铅笔","one","使用铅笔");
+  assert.equal(localRoute("请切到铅笔",[same]).match.id,"one");
+  const typo = "复制作当前图层";
+  const duplicate = candidate("复制当前图层","copy","请复制当前图层");
+  assert.equal(localRoute(typo,[duplicate]).match.id,"copy");
+  assert.equal(localRoute(typo,[candidate("图层副本","copy","复制当前图层")]).match.id,"copy");
+  assert.equal(localRoute(typo,[duplicate,candidate("帮我复制当前图层","other")]),undefined);
+  const lib = mockLibrary(), calls = [];
+  lib.app.items.push({...candidate("选用铅笔","other"),enabled:false});
+  const ctl = new Controller(offline,()=>defaults,async text=>{calls.push(text);return [];},lib);
+  assert.equal(ctl.testCommand("请切到铅笔","pencil").state,"NotFound");
+  assert.equal((await ctl.submit(input("请切到铅笔"))).state,"NotFound");
+  assert.deepEqual(calls,["请切到铅笔"]);
+  assert.deepEqual(lib.history,[]);
+});
+
+test("L1.5 对原文拦截否定、复合动作和首尾换行，控制器仅在提交时回退语义", async () => {
+  const target = "复制当前选中的背景图层";
+  for (const prefix of ["不要","别","别再","不准","禁止","无需","不用","不能","不想","无须","并非","不是","勿"])
+    assert.equal(localRoute(prefix+target,[candidate(target)]),undefined,prefix);
+  for (const suffix of ["然后","接着","并且","并撤销","以及","同时","顺便","依次","再把","再重做","再撤销",";","；",",","，"])
+    assert.equal(localRoute("请"+target+suffix,[candidate(target)]),undefined,suffix);
+  const calls = [], lib = mockLibrary();
+  const ctl = new Controller(offline,()=>defaults,async text=>{calls.push(text);return [];},lib);
+  const texts = ["不要切换铅笔","别撤销上一步","复制当前图层并撤销","切换为铅笔\n撤销",
+    "\n切换为铅笔","切换为铅笔\r","切换为\r\n铅笔","切换为铅笔，","请复制当前图层;"];
+  for (const text of texts) {
+    assert.equal(ctl.testCommand(text).state,"NotFound",text);
+    assert.equal((await ctl.submit(input(text))).state,"NotFound",text);
+  }
+  assert.deepEqual(calls,texts.map(text=>text.trim()));
+  assert.deepEqual(lib.history,[]);
+});
+
+test("L1.5 排除含数字的输入或整条候选，L1 参数仍可用", () => {
+  const target = "复制当前选中的背景图层";
+  for (const n of ["5","５"]) {
+    assert.equal(localRoute(target+n,[candidate(target)]),undefined);
+    assert.equal(localRoute("请"+target,[candidate(target+n,"a",target)]),undefined);
+    assert.equal(localRoute("请"+target,[candidate(target,"b",target+n)]),undefined);
+  }
+  assert.equal(localRoute("请调整图层不透明度"),undefined);
+  assert.equal(localRoute("不透明度设为 ５０％").route,"L1");
+  assert.equal(localRoute("画笔大小 ５").route,"L1");
+});
+
+test("L1.5 双向排除高相似度的对立操作", () => {
+  const suffix = "当前选中的背景图层";
+  assert.equal(localRoute("显示"+suffix,[candidate("查看"+suffix)]).route,"L1.5"); // 16/20
+  for (const [a,b] of [["隐藏","显示"],["关闭","打开"],["开启","隐藏"],["撤销","重做"],["撤回","重做"],
+      ["UNDO","redo"],["放大","缩小"],["加大","减小"],["增加","减少"],["提高","降低"],["上","下"],
+      ["新建","删除"],["创建","移除"],["复制","删除"]]) {
+    const tail = a === "UNDO" ? suffix+"的全部操作" : suffix;
+    assert.equal(localRoute(a+tail,[candidate(b+tail)]),undefined,a);
+    assert.equal(localRoute(b+tail,[candidate(a+tail)]),undefined,b);
+  }
+});
+
+test("L1.5 预览校验 expectedId，提交透传路由，生成只走精确、参数或语义匹配", async () => {
+  const lib = mockLibrary(), calls = [], executed = [], sent = [];
+  const app = {...offline,connected:true,execute:async cmd=>{executed.push(cmd);return "ok";}};
+  const semantic = async text=>{calls.push(text);return [{action:"get_context",args:{}}];};
+  const ctl = new Controller(app,()=>defaults,semantic,lib,async key=>{sent.push(key);return "ok";});
+  assert.equal(ctl.testCommand("切换为铅笔","pencil").route,"L1.5");
+  assert.equal(ctl.testCommand("切换为铅笔","brush").state,"NotFound");
+  assert.equal(ctl.testCommand("复制作当前图层","duplicate").route,"L1.5");
+  assert.equal(ctl.testCommand("复制作当前图层","pencil").state,"NotFound");
+  assert.equal((await ctl.generate("切换铅笔")).command.args.tool,"pencil");
+  assert.equal((await ctl.generate("新建图层 My Layer")).command.args.name,"My Layer");
+  for (const text of ["切换为铅笔","复制作当前图层","请建立组"])
+    assert.equal((await ctl.generate(text)).command.action,"get_context");
+  assert.deepEqual(calls,["切换为铅笔","复制作当前图层","请建立组"]);
+  assert.deepEqual([executed,sent,lib.history],[[],[],[]]);
+  for (const text of [" 切换为铅笔 ","复制作当前图层","请建立组"])
+    assert.equal((await ctl.submit(input(text))).route,"L1.5");
+  assert.deepEqual(executed.map(cmd=>cmd.action),["switch_tool","layer_operation"]);
+  assert.deepEqual(sent,[spec]);
+  assert.deepEqual(lib.history,["切换为铅笔","复制作当前图层","请建立组"]);
+  assert.equal((await ctl.submit(input("未知"))).route,"L2");
+});
+
+test("L1.5 归一化和 Dice 命中停用 API 或快捷键时不调用语义、执行或历史", async () => {
+  const calls = [], lib = mockLibrary();
+  const effect = name => async ()=>{calls.push(name);return [];};
+  const app = {...offline,connected:true,execute:effect("api")};
+  const ctl = new Controller(app,()=>defaults,effect("L2"),lib,effect("shortcut"));
+  for (const item of [lib.app.items.find(i=>i.id==="duplicate"),candidate("复制当前图层")]) {
+    lib.app.items = [{...item,enabled:false}];
+    for (const text of ["请复制当前图层","复制作当前图层"]) {
+      assert.equal(ctl.testCommand(text).state,"Disabled");
+      assert.equal((await ctl.submit(input(text))).state,"Disabled");
+    }
+  }
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(lib.history,[]);
+});
+
 test("语义请求携带精简上下文、本地无密钥时省略认证头", async () => {
   const calls = await routeL2("墨笔再放大",config,{layer:"线稿"},
     Array.from({length:20},(_,i)=>({presetName:"墨笔"})),async (url,options)=>{

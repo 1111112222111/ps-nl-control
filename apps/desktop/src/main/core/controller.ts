@@ -2,7 +2,7 @@ import {
   defaultLibrary, normalizeCommandText, type CommandInput, type Config, type Preview, type Result, type ShortcutSpec
 } from "@ps/protocol";
 import type { AppAdapter } from "./app-adapter";
-import { routeL1 } from "./router-l1";
+import { routeL1WithSource } from "./router-l1";
 import { routeL2 } from "./router-l2";
 import { log } from "../logger";
 import type { LibraryStore } from "../library-store";
@@ -25,14 +25,16 @@ export class Controller {
 
   testCommand(input: string, expectedId?: string): Result {
     try {
-      const match = routeL1(checked(input), this.library.app.items);
-      if (!match) return missed;
+      checked(input);
+      const local = routeL1WithSource(input, this.library.app.items, { allowSimilar: true });
+      if (!local) return missed;
+      const { match, route } = local;
       if ("enabled" in match && !match.enabled) return disabled;
       if (expectedId !== undefined && (!("id" in match) || match.id !== expectedId)) return missed;
       const label = "name" in match ? match.name : match.command.action;
       const detail = match.type === "shortcut" ? [...match.shortcut.modifiers, match.shortcut.key].join("+")
         : match.command.action + " " + JSON.stringify(match.command.args);
-      return { state: "Success", route: "L1", message: "已匹配「" + label + "」 · " + detail };
+      return { state: "Success", route, message: "已匹配「" + label + "」 · " + detail };
     } catch (e) { return failure(e); }
   }
 
@@ -40,7 +42,7 @@ export class Controller {
     try {
       const text = checked(input);
       if (!normalizeCommandText(text)) return missed;
-      const match = routeL1(text, this.library.app.items);
+      const match = routeL1WithSource(text, this.library.app.items, { allowSimilar: false })?.match;
       if (match && "enabled" in match && !match.enabled) return disabled;
       if (match?.type === "shortcut") throw new Error("请通过快捷键编辑器管理此指令");
       const commands = match ? [match.command] : await this.semantic(text, this.config(), this.app.context, this.app.presets);
@@ -55,10 +57,12 @@ export class Controller {
     this.busy = true;
     let completed = 0;
     try {
-      const text = checked(input.text);
+      const raw = input.text;
+      const text = checked(raw);
       if (!normalizeCommandText(text)) return missed;
       const { session, presets, context } = this.app;
-      const match = routeL1(text, this.library.app.items);
+      const local = routeL1WithSource(raw, this.library.app.items, { allowSimilar: true });
+      const match = local?.match;
       if (match && "enabled" in match && !match.enabled) return disabled;
       const messages: string[] = [];
       if (match?.type === "shortcut") {
@@ -75,7 +79,7 @@ export class Controller {
       }
       try { this.library.remember(text); }
       catch { messages.push("执行成功，最近记录写入失败"); }
-      return { state: "Success", route: match ? "L1" : "L2", message: messages.join(" · ") };
+      return { state: "Success", route: local?.route ?? "L2", message: messages.join(" · ") };
     } catch (error) {
       log("failed");
       const prefix = completed ? "已完成 " + completed + " 步，后续停止。" : "";

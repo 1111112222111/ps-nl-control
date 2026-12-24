@@ -55,3 +55,89 @@ export function routeL1(input: string, items: LibraryItem[]) {
   const command = simple(input.trim());
   if (command) return { type: "api" as const, command };
 }
+
+const negation = /不要|别|不准|禁止|无需|不用|不能|不想|无须|并非|不是|勿/;
+const compound = /然后|接着|并且|(?<!合)并|以及|同时|顺便|依次|再[把将设复切选调新隐显撤销重]|[;；\r\n,，]/;
+const digit = /[0-9０-９]/;
+const opposites = [
+  [/撤销|撤回|undo/, /重做|redo/],
+  [/显示|打开|开启/, /隐藏|关闭/],
+  [/放大|加大|增加|提高/, /缩小|减小|减少|降低/],
+  [/上/, /下/],
+  [/新建|创建/, /删除|移除/],
+  [/复制/, /删除/]
+];
+
+function similarKey(text: string) {
+  return normalizeCommandText(text)
+    .replace(/切换到|切换成|切换为|换到|换成|换为|切到|切成|切为|改为|改成|使用|选用/g, "切换")
+    .replace(/^(?:请|帮我|给我|麻烦|我想|我要)+/, "")
+    .replace(/一下|[吧呢啊了个把将为成到]/g, "");
+}
+
+function bigrams(text: string) {
+  const chars = Array.from(text);
+  const counts = new Map<string, number>();
+  for (let i = 1; i < chars.length; i++) {
+    const pair = chars[i - 1] + chars[i];
+    counts.set(pair, (counts.get(pair) ?? 0) + 1);
+  }
+  return { counts, size: chars.length - 1 };
+}
+
+function similarItem(input: string, items: LibraryItem[]) {
+  // 必须在去掉空白和标点之前检查原文，尤其是首尾换行。
+  if (negation.test(input) || compound.test(input) || digit.test(input)) return;
+  const key = similarKey(input);
+  if (!key) return;
+
+  const candidates = new Map<string, { item: LibraryItem; keys: Set<string> }>();
+  for (const item of items) {
+    if (digit.test(item.trigger) || digit.test(item.name)) continue;
+    const candidate = candidates.get(item.id) ?? { item, keys: new Set<string>() };
+    for (const field of [item.trigger, item.name]) {
+      const value = similarKey(field);
+      if (value) candidate.keys.add(value);
+    }
+    candidates.set(item.id, candidate);
+  }
+
+  let unique: LibraryItem | undefined;
+  for (const { item, keys } of candidates.values()) {
+    if (!keys.has(key)) continue;
+    if (unique) return; // 归一化冲突时不能再按相似度猜测。
+    unique = item;
+  }
+  if (unique) return unique;
+
+  const query = bigrams(key);
+  if (!query.size) return;
+  function dice(value: string) {
+    if (opposites.some(([a, b]) => (a.test(key) && b.test(value)) || (b.test(key) && a.test(value)))) return 0;
+    const other = bigrams(value);
+    let shared = 0;
+    for (const [pair, count] of other.counts) shared += Math.min(count, query.counts.get(pair) ?? 0);
+    return 2 * shared / (query.size + other.size);
+  }
+
+  let best: LibraryItem | undefined, first = 0, second = 0;
+  for (const { item, keys } of candidates.values()) {
+    let score = 0;
+    for (const value of keys) score = Math.max(score, dice(value));
+    if (score > first) {
+      best = item;
+      second = first;
+      first = score;
+    } else second = Math.max(second, score);
+  }
+  // 相减的舍入误差不能排除恰好达到分差阈值的候选。
+  if (first >= 0.72 && first - second + Number.EPSILON >= 0.12) return best;
+}
+
+export function routeL1WithSource(input: string, items: LibraryItem[], { allowSimilar }: { allowSimilar: boolean }) {
+  const match = routeL1(input, items);
+  if (match) return { match, route: "L1" as const };
+  if (!allowSimilar) return;
+  const similar = similarItem(input, items);
+  if (similar) return { match: similar, route: "L1.5" as const };
+}
