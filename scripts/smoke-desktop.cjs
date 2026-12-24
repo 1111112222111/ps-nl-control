@@ -57,7 +57,7 @@ async function verify() {
     const workspace = await until(() => page("workspace"));
     const inspect = code => workspace.webContents.executeJavaScript(code);
     await until(() => inspect("!document.querySelector('#save').disabled"));
-    assert.equal(await inspect("document.querySelectorAll('.entry').length"), 9);
+    assert.equal(await inspect("document.querySelectorAll('.entry').length"), 28);
     assert.equal(await inspect("window.ps.readConfig().then(r=>'apiKey' in r.config || 'apiKey' in r.config.llm)"), false);
     assert.equal(await inspect("document.querySelector('#app').click(); document.querySelector('#conversation').hidden"), true);
     assert.equal(await inspect("document.querySelector('#gen').click();document.querySelector('#custom').click();document.querySelector('#conversation').hidden"), false);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  defaultLibrary, photoshop, record, ungrouped, validateLibrary, validName,
+  defaultLibrary, normalizeCommandText, photoshop, record, ungrouped, validateLibrary, validName,
   type LibraryChange, type LibraryState
 } from "@ps/protocol";
 
@@ -28,10 +28,33 @@ export class LibraryStore {
   current: LibraryState;
   constructor(userData: string) {
     this.file = join(userData, "library.json");
-    this.current = readData(this.file, validateLibrary, defaultLibrary);
+    this.current = readData(this.file, validateLibrary, () => defaultLibrary(true));
     if (!existsSync(this.file)) this.save(this.current);
   }
   get app() { return this.current.apps.find(a => a.id === photoshop)!; }
+
+  seedBuiltins() {
+    const seeded = new Set(this.current.seededBuiltins ?? defaultLibrary(true).seededBuiltins);
+    const pending = defaultLibrary().apps[0].items.filter(item => !seeded.has(item.id));
+    if (!pending.length) return;
+    const next = structuredClone(this.current);
+    const app = next.apps.find(a => a.id === photoshop)!;
+    const ids = new Set(app.items.map(item => item.id));
+    const used = new Set(app.items.flatMap(item => [item.name, item.trigger].map(normalizeCommandText)));
+    for (const item of pending) {
+      // 冲突也视为已处理，避免用户删除或改名后再次追加。
+      seeded.add(item.id);
+      const keys = [item.name, item.trigger].map(normalizeCommandText);
+      if (ids.has(item.id) || keys.some(key => used.has(key))) continue;
+      const group = app.groups.find(name => normalizeCommandText(name) === normalizeCommandText(item.group));
+      if (group) item.group = group;
+      else app.groups.splice(app.groups.indexOf(ungrouped), 0, item.group);
+      app.items.push(item);
+      for (const key of keys) used.add(key);
+    }
+    next.seededBuiltins = [...seeded];
+    this.save(next);
+  }
 
   save(state: LibraryState) {
     const next = validateLibrary(state);

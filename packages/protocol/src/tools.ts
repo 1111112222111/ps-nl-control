@@ -14,7 +14,7 @@ export const properties = ["size", "opacity", "flow", "hardness"] as const;
 export type Brush = Partial<Record<typeof properties[number], number>>;
 type Layer =
   | { operation: "create"; name?: string; blendMode?: keyof typeof blends }
-  | { operation: "duplicate" | "toggle_visibility" | "show" | "hide" }
+  | { operation: "duplicate" | "toggle_visibility" | "show" | "hide" | "add_mask" | "merge_visible" | "merge_down" | "convert_smart_object" }
   | { operation: "select"; name: string }
   | { operation: "opacity"; opacity: number; relative?: boolean };
 type Args = {
@@ -22,6 +22,10 @@ type Args = {
   select_brush_preset: Preset;
   set_brush_properties: Brush & { relative?: boolean };
   layer_operation: Layer;
+  selection_operation: { operation: "select_all" | "deselect" | "invert" };
+  view_operation:
+    | { operation: "actual_pixels" | "fit_screen" }
+    | { operation: "zoom"; percent: number; relative?: boolean };
   history_operation: { operation: "undo" | "redo"; steps?: number };
   get_context: Record<string, never>;
   get_brush_presets: Record<string, never>;
@@ -84,10 +88,23 @@ export function clampToolArgs(action: unknown, input: unknown): Command {
           number("opacity", 0, 100);
           break;
         case "duplicate": case "toggle_visibility": case "show": case "hide":
+        case "add_mask": case "merge_visible": case "merge_down": case "convert_smart_object":
           allow("operation");
           break;
         default: invalid();
       }
+      break;
+    case "selection_operation":
+      allow("operation");
+      if (args.operation !== "select_all" && args.operation !== "deselect" && args.operation !== "invert") invalid();
+      break;
+    case "view_operation":
+      if (args.operation === "actual_pixels" || args.operation === "fit_screen") {
+        allow("operation");
+      } else if (args.operation === "zoom") {
+        allow("operation", "percent", "relative");
+        number("percent", 1, 3200);
+      } else invalid();
       break;
     case "history_operation":
       allow("operation", "steps");

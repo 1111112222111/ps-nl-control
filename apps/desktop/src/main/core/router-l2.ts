@@ -17,8 +17,13 @@ const functions = [
     ...Object.fromEntries(properties.map(k => [k, number])), relative
   }),
   spec("layer_operation", "create 可带 name 和 blendMode，select 必须带 name，opacity 必须带 opacity，仅它支持 relative", {
-    operation: enumeration("create", "duplicate", "toggle_visibility", "hide", "show", "opacity", "select"),
+    operation: enumeration("create", "duplicate", "toggle_visibility", "hide", "show", "opacity", "select",
+      "add_mask", "merge_visible", "merge_down", "convert_smart_object"),
     name: string, blendMode: enumeration(...Object.keys(blends)), opacity: number, relative
+  }, ["operation"]),
+  spec("selection_operation", "全选、取消选择或反选", { operation: enumeration("select_all","deselect","invert") }, ["operation"]),
+  spec("view_operation", "实际像素、适合屏幕或按百分比缩放画布；zoom 必须带 percent，仅 zoom 支持 relative", {
+    operation: enumeration("actual_pixels", "fit_screen", "zoom"), percent: number, relative
   }, ["operation"]),
   spec("history_operation", "撤销或重做 1–20 步", { operation: enumeration("undo","redo"), steps: { type: "integer" } }, ["operation"]),
   spec("get_context", "查询当前工具、画笔及图层"),

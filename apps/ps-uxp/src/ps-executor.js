@@ -205,10 +205,27 @@ function createExecutor({ app, action, core, constants }) {
       await play({ _obj: "select", _target: [{ _ref: "layer", _id: found[0].id }], makeVisible: false });
       return "已选中 " + args.name;
     }
+    if (args.operation === "merge_visible") {
+      await play({ _obj: "mergeVisible" });
+      return "已合并可见图层";
+    }
     const layer = doc.activeLayers[0];
     if (!layer) throw new Error("请先选择图层");
     switch (args.operation) {
       case "duplicate": await layer.duplicate(); return "已复制 " + layer.name;
+      case "add_mask":
+        await play({ _obj: "make", new: { _class: "channel" },
+          at: { _ref: "channel", _enum: "channel", _value: "mask" },
+          using: { _enum: "userMaskEnabled", _value: "revealAll" } });
+        return "已添加图层蒙版";
+      case "merge_down":
+        // 多选时 mergeLayersNew 会合并选中项，不能当作向下合并。
+        if (doc.activeLayers.length !== 1) throw new Error("向下合并请只选择一个图层");
+        await play({ _obj: "mergeLayersNew" });
+        return "已向下合并图层";
+      case "convert_smart_object":
+        await play({ _obj: "newPlacedLayer" });
+        return "已转换为智能对象";
       case "toggle_visibility": case "show": case "hide":
         layer.visible = args.operation === "toggle_visibility" ? !layer.visible : args.operation === "show";
         return (layer.visible ? "已显示 " : "已隐藏 ") + layer.name;
@@ -217,6 +234,64 @@ function createExecutor({ app, action, core, constants }) {
         return "图层不透明度 " + Math.round(layer.opacity) + "%";
       default: throw new Error("无效图层操作");
     }
+  }
+  async function selectionOperation({ operation }) {
+    documentRequired();
+    if (operation === "invert") {
+      await play({ _obj: "inverse" });
+      return "已反选选区";
+    }
+    if (operation !== "select_all" && operation !== "deselect") throw new Error("无效选区操作");
+    const all = operation === "select_all";
+    await play({ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }],
+      to: { _enum: "ordinal", _value: all ? "all" : "none" } });
+    return all ? "已全选" : "已取消选择";
+  }
+  function prepareZoom(args) {
+    const doc = documentRequired();
+    const docId = doc.id;
+    if (!Number.isInteger(docId) || docId <= 0) throw new Error("无法读取文档 ID，无法执行画布缩放");
+    const width = doc.width, height = doc.height;
+    if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0)
+      throw new Error("无法读取文档尺寸，无法执行画布缩放");
+    if (!Number.isFinite(args.percent)) throw new Error("需要数值参数");
+    let base = 0;
+    if (args.relative) {
+      let currentZoom;
+      try { currentZoom = doc.zoom; } catch (_) { currentZoom = NaN; }
+      if (!Number.isFinite(currentZoom) || currentZoom <= 0)
+        throw new Error("无法读取当前缩放比例，请改用绝对值");
+      base = currentZoom;
+    }
+    return {
+      docId,
+      center: { x: width / 2, y: height / 2 },
+      finalPercent: bounded(base + args.percent, 1, 3200)
+    };
+  }
+  async function viewOperation(args, preZoom) {
+    const { operation } = args;
+    if (operation === "zoom") {
+      const targetDoc = app.activeDocument;
+      if (!preZoom || !targetDoc || targetDoc.id !== preZoom.docId)
+        throw new Error("活动文档已变化，已取消画布缩放");
+      await play({
+        _obj: "setPanZoom",
+        _target: [{ _ref: "document", _id: preZoom.docId }],
+        x: unit(preZoom.center.x, "pixelsUnit"),
+        y: unit(preZoom.center.y, "pixelsUnit"),
+        z: unit(preZoom.finalPercent / 100, "percentUnit"),
+        resize: false,
+        animate: false
+      });
+      return "画布缩放 " + Math.round(preZoom.finalPercent * 10) / 10 + "%";
+    }
+    documentRequired();
+    if (operation !== "actual_pixels" && operation !== "fit_screen") throw new Error("无效视图操作");
+    const actual = operation === "actual_pixels";
+    await play({ _obj: "select", _target: [{ _ref: "menuItemClass", _enum: "menuItemType",
+      _value: actual ? "actualPixels" : "fitOnScreen" }] });
+    return actual ? "已缩放到 100%" : "已适合屏幕";
   }
   async function history(args) {
     documentRequired();
@@ -242,14 +317,18 @@ function createExecutor({ app, action, core, constants }) {
         "图层 " + (c.layer || "无")
       ].join(" · ");
     }
-    // 在进入 executeAsModal 之前先读取上下文，避免只读 get 在模态作用域内触发 PS 弹窗警告。
+    // 在进入 executeAsModal 之前先读取上下文或文档缩放状态，避免只读操作在模态作用域内触发 PS 弹窗警告。
     const preContext = actionName === "set_brush_properties" ? await context() : undefined;
+    const preZoom = actionName === "view_operation" && args && args.operation === "zoom"
+      ? prepareZoom(args) : undefined;
     return core.executeAsModal(async () => {
       switch (actionName) {
         case "switch_tool": await switchTool(args.tool); return "已切换为" + toolLabels[args.tool];
         case "select_brush_preset": return selectPreset(args);
         case "set_brush_properties": return setBrush(args, preContext);
         case "layer_operation": return layerOperation(args);
+        case "selection_operation": return selectionOperation(args);
+        case "view_operation": return viewOperation(args, preZoom);
         case "history_operation": return history(args);
         default: throw new Error("不支持的 Photoshop 指令");
       }

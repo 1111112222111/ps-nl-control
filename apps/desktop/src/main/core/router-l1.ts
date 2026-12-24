@@ -1,5 +1,29 @@
 import { blends, clampToolArgs, normalizeCommandText, type Command, type LibraryItem } from "@ps/protocol";
 
+const plainTextOnly = /^\s*[\p{L}\p{N}\s]+\s*$/u;
+type MergeOp = "merge_visible" | "merge_down";
+
+export function authorizedMergeOp(rawText: string): MergeOp | undefined {
+  if (!plainTextOnly.test(rawText) || !plainTextOnly.test(rawText.normalize("NFKC"))) return;
+  const norm = normalizeCommandText(rawText);
+  if (/^(?:请|帮我|给我)?合并(?:所有)?可见图层$/.test(norm)) return "merge_visible";
+  if (/^(?:请|帮我|给我)?向下合并(?:图层)?$/.test(norm)) return "merge_down";
+}
+
+export function mentionsMerge(rawText: string) {
+  return normalizeCommandText(rawText).includes("合并");
+}
+
+export function isMergeCommand(cmd: Command): cmd is { action: "layer_operation"; args: { operation: MergeOp } } {
+  return cmd.action === "layer_operation" && (cmd.args.operation === "merge_visible" || cmd.args.operation === "merge_down");
+}
+
+export function checkMergeCommands(rawText: string, commands: Command[]) {
+  const merge = commands.find(isMergeCommand);
+  if (merge && (commands.length !== 1 || merge.args.operation !== authorizedMergeOp(rawText)))
+    throw new Error("合并方向必须与原文一致，且只能单独执行一次");
+}
+
 function simple(text: string): Command | undefined {
   if (/(然后|接着|并且|(?:再|并)(?:把|将|设置|复制|切换|选择|切到|调|新建|隐藏|显示)|[;\n])/.test(text)) return;
   const preset = /^(?:(?:切换到|切换|选择|使用)\s*)?(?:笔刷|画笔)预设\s*[:：]?\s*(.+)$/.exec(text);
@@ -43,15 +67,28 @@ function simple(text: string): Command | undefined {
     return clampToolArgs("layer_operation", { operation: "create", ...(name ? {name} : {}),
       ...(blend ? {blendMode:blend[0]} : {}) });
   }
+  const zoomText = text.normalize("NFKC");
+  const zoomAbs = /^(?:请|帮我|给我)?(?:把|将)?(?:画布|视图)?(?:缩放到|缩放为|缩放至|放大到|放大至|缩小到|缩小至|缩放)\s*(\d+(?:\.\d+)?)\s*%?$/.exec(zoomText);
+  if (zoomAbs) return clampToolArgs("view_operation", { operation: "zoom", percent: Number(zoomAbs[1]) });
+  const zoomUp = /^(?:请|帮我|给我)?(?:把|将)?(?:画布|视图)?(?:缩放(?:增加|加大|提高|加|\+)|放大\s*(?:增加|加大|提高|加|\+)?)\s*(\d+(?:\.\d+)?)\s*%?$/.exec(zoomText);
+  if (zoomUp) return clampToolArgs("view_operation", { operation: "zoom", percent: Number(zoomUp[1]), relative: true });
+  const zoomDown = /^(?:请|帮我|给我)?(?:把|将)?(?:画布|视图)?(?:缩放(?:减小|减少|降低|减|-)|缩小\s*(?:减小|减少|降低|减|-)?)\s*(\d+(?:\.\d+)?)\s*%?$/.exec(zoomText);
+  if (zoomDown) return clampToolArgs("view_operation", { operation: "zoom", percent: -Number(zoomDown[1]), relative: true });
 }
 
 export function routeL1(input: string, items: LibraryItem[]) {
   const key = normalizeCommandText(input);
   if (!key) return;
+  const merge = mentionsMerge(input);
+  if (merge && !authorizedMergeOp(input)) return;
   for (const field of ["trigger", "name"] as const) {
     const item = items.find(i => i[field] && normalizeCommandText(i[field]) === key);
-    if (item) return item;
+    if (item) {
+      if (item.type === "api") checkMergeCommands(input, [item.command]);
+      return item;
+    }
   }
+  if (merge) return;
   const command = simple(input.trim());
   if (command) return { type: "api" as const, command };
 }
@@ -87,7 +124,7 @@ function bigrams(text: string) {
 }
 
 export function unsafeForSimilarity(input: string) {
-  return negation.test(input) || compound.test(input) || digit.test(input);
+  return mentionsMerge(input) || negation.test(input) || compound.test(input) || digit.test(input);
 }
 
 export function hasDigits(item: LibraryItem) {
@@ -106,7 +143,7 @@ export function similarItem(input: string, items: LibraryItem[]) {
 
   const candidates = new Map<string, { item: LibraryItem; keys: Set<string> }>();
   for (const item of items) {
-    if (hasDigits(item)) continue;
+    if (hasDigits(item) || (item.type === "api" && isMergeCommand(item.command))) continue;
     const candidate = candidates.get(item.id) ?? { item, keys: new Set<string>() };
     for (const field of [item.trigger, item.name]) {
       const value = similarKey(field);
@@ -150,7 +187,7 @@ export function similarItem(input: string, items: LibraryItem[]) {
 export function routeL1WithSource(input: string, items: LibraryItem[], { allowSimilar }: { allowSimilar: boolean }) {
   const match = routeL1(input, items);
   if (match) return { match, route: "L1" as const };
-  if (!allowSimilar) return;
+  if (!allowSimilar || mentionsMerge(input)) return;
   const similar = similarItem(input, items);
   if (similar) return { match: similar, route: "L1.5" as const };
 }

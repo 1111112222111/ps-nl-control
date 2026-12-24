@@ -51,6 +51,7 @@ export class ConfigStore {
       migrate(library, aliases);
       this.save({ ...config, migratedAliasesToLibrary: true });
     }
+    library.seedBuiltins();
   }
   save(config: Config) {
     const next = validateConfig(config);

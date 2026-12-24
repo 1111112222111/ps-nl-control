@@ -1,4 +1,4 @@
-import { clampToolArgs, record, validName, type Command } from "./tools";
+import { clampToolArgs, record, tools, validName, type Command } from "./tools";
 
 export const photoshop = "photoshop-2026";
 export const ungrouped = "未分组";
@@ -34,14 +34,15 @@ export type LibraryItem = ItemBase & (
 );
 export type HistoryItem = { appId: string; text: string; time: number };
 export type LibraryApp = { id: string; name: string; groups: string[]; items: LibraryItem[] };
-export type LibraryState = { apps: LibraryApp[]; history: HistoryItem[] };
+export type LibraryState = { apps: LibraryApp[]; history: HistoryItem[]; seededBuiltins?: string[] };
 export type LibraryChange =
   | { kind: "save"; item: LibraryItem }
   | { kind: "delete"; id: string }
   | { kind: "group"; name: string; previous?: string }
   | { kind: "deleteGroup"; name: string };
 
-export function defaultLibrary(): LibraryState {
+// 旧别名先与最初的九条指令合并，再补齐后续版本的内置项。
+export function defaultLibrary(baselineOnly = false): LibraryState {
   const items: LibraryItem[] = [];
   function add(id: string, group: string, name: string, trigger: string, command: Command) {
     items.push({ id, group, name, trigger, type: "api", enabled: true, command: clampToolArgs(command.action, command.args) });
@@ -55,7 +56,24 @@ export function defaultLibrary(): LibraryState {
   add("opacity","图层","调整图层不透明度","不透明度设为 50%",{ action:"layer_operation", args:{operation:"opacity",opacity:50} });
   add("undo","编辑","撤销","撤销上一步",{ action:"history_operation", args:{operation:"undo"} });
   add("redo","编辑","重做","重做上一步",{ action:"history_operation", args:{operation:"redo"} });
-  return { apps: [{ id: photoshop, name: "Photoshop 2026", groups: ["工具","图层","编辑",ungrouped], items }], history: [] };
+  const groups = ["工具","图层","编辑"];
+  if (!baselineOnly) {
+    groups.push("选区", "视图");
+    for (const tool of ["lasso","eyedropper","text","pen","crop","gradient","clone","hand","zoom"] as const)
+      add(tool,"工具",tools[tool]+"工具","切换"+tools[tool],{ action:"switch_tool", args:{tool} });
+    add("toggle_visibility","图层","切换图层显隐","切换显隐",{ action:"layer_operation", args:{operation:"toggle_visibility"} });
+    add("add_mask","图层","添加图层蒙版","添加蒙版",{ action:"layer_operation", args:{operation:"add_mask"} });
+    add("merge_visible","图层","合并可见图层","合并所有可见图层",{ action:"layer_operation", args:{operation:"merge_visible"} });
+    add("merge_down","图层","向下合并图层","向下合并",{ action:"layer_operation", args:{operation:"merge_down"} });
+    add("convert_smart_object","图层","转换为智能对象","转为智能对象",{ action:"layer_operation", args:{operation:"convert_smart_object"} });
+    add("select_all","选区","全选","全部选中",{ action:"selection_operation", args:{operation:"select_all"} });
+    add("deselect","选区","取消选择","取消选区",{ action:"selection_operation", args:{operation:"deselect"} });
+    add("invert","选区","反选","反选选区",{ action:"selection_operation", args:{operation:"invert"} });
+    add("actual_pixels","视图","实际像素","缩放到 100%",{ action:"view_operation", args:{operation:"actual_pixels"} });
+    add("fit_screen","视图","适合屏幕","适应屏幕",{ action:"view_operation", args:{operation:"fit_screen"} });
+  }
+  groups.push(ungrouped);
+  return { apps: [{ id: photoshop, name: "Photoshop 2026", groups, items }], history: [], seededBuiltins: items.map(i => i.id) };
 }
 
 function label(value: unknown): string {
@@ -66,6 +84,9 @@ function label(value: unknown): string {
 export function validateLibrary(data: unknown): LibraryState {
   if (!record(data) || !Array.isArray(data.apps) || !Array.isArray(data.history))
     throw new Error("指令库格式无效");
+  const { seededBuiltins } = data;
+  if (seededBuiltins !== undefined && (!Array.isArray(seededBuiltins) || !seededBuiltins.every(validName) ||
+      new Set(seededBuiltins).size !== seededBuiltins.length)) throw new Error("内置指令记录无效或重复");
   const appIds = new Set<string>();
   const apps = data.apps.map((app: unknown): LibraryApp => {
     if (!record(app) || !validName(app.id) || appIds.has(app.id) || !Array.isArray(app.groups) || !Array.isArray(app.items))
@@ -103,5 +124,5 @@ export function validateLibrary(data: unknown): LibraryState {
       throw new Error("历史记录无效");
     return { appId: h.appId, text: h.text, time: h.time };
   });
-  return { apps, history: history.slice(0, 20) };
+  return { apps, history: history.slice(0, 20), ...(seededBuiltins !== undefined ? { seededBuiltins: [...seededBuiltins] } : {}) };
 }

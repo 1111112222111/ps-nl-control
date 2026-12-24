@@ -12,12 +12,12 @@ import { ConfigStore } from "../dist/main/config-store.js";
 import { applyConfig, registerIpc } from "../dist/main/ipc.js";
 import { buildHotkeyScript, runPowerShell, sendHotkey } from "../dist/main/win-hotkey-sender.js";
 import { defaults, defaultLibrary } from "@ps/protocol";
-import { routeL1, routeL1WithSource } from "../dist/main/core/router-l1.js";
+import { authorizedMergeOp, routeL1, routeL1WithSource, similarItem } from "../dist/main/core/router-l1.js";
 import { routeL2, parseCalls } from "../dist/main/core/router-l2.js";
 import { Controller } from "../dist/main/core/controller.js";
 import { PhotoshopAdapter } from "../dist/main/core/ps-adapter.js";
 import { PsServer } from "../dist/main/core/ws-server.js";
-import { startMock } from "../../../scripts/mock-ps-client.mjs";
+import { createMockDocument, startMock } from "../../../scripts/mock-ps-client.mjs";
 
 async function until(predicate) {
   for(let i=0;i<100;i++){ if(predicate()) return; await wait(30); }
@@ -71,11 +71,136 @@ test("L1 数值、原始名称与复合指令回退，不做模糊猜测", () =>
   assert.equal(local("新建图层 正片叠底").args.blendMode,"multiply");
   assert.equal(local("新建图层名为正片叠底").args.name,"正片叠底");
   assert.deepEqual(local("新建图层名为Ink，混合模式为正片叠底").args,{operation:"create",name:"Ink",blendMode:"multiply"});
-  for (const text of ["新建图层 线稿并复制","水彩湿边笔","切铅笔","新建图层再把大小调到10"]) assert.equal(local(text),undefined);
+  for (const text of ["新建图层 线稿并复制","水彩湿边笔","切铅笔","新建图层再把大小调到10","缩小加 25%","放大减 25%"])
+    assert.equal(local(text),undefined,text);
+  assert.deepEqual(local("缩放到 200%"),{action:"view_operation",args:{operation:"zoom",percent:200}});
+  assert.deepEqual(local("缩小到 50%"),{action:"view_operation",args:{operation:"zoom",percent:50}});
+  assert.deepEqual(local("缩放到 ２００％"),{action:"view_operation",args:{operation:"zoom",percent:200}});
+  assert.deepEqual(local("缩放加 ２５．５％"),{action:"view_operation",args:{operation:"zoom",percent:25.5,relative:true}});
+  assert.deepEqual(local("缩放＋２５％"),{action:"view_operation",args:{operation:"zoom",percent:25,relative:true}});
+  assert.deepEqual(local("放大 15"),{action:"view_operation",args:{operation:"zoom",percent:15,relative:true}});
+  assert.deepEqual(local("缩小 30%"),{action:"view_operation",args:{operation:"zoom",percent:-30,relative:true}});
+  assert.deepEqual(local("缩放 0%"),{action:"view_operation",args:{operation:"zoom",percent:1}});
+  assert.deepEqual(local("缩放 5000%"),{action:"view_operation",args:{operation:"zoom",percent:3200}});
+});
+test("停用实际像素后缩放到 100% 仍返回 Disabled", async () => {
+  const lib = mockLibrary();
+  lib.app.items.find(i=>i.id==="actual_pixels").enabled = false;
+  const ctl = new Controller(offline,()=>defaults,async()=>assert.fail(),lib,async()=>assert.fail());
+  assert.equal((await ctl.submit(input("缩放到 100%"))).state,"Disabled");
 });
 const localRoute = (text, items = defaultLibrary().apps[0].items) =>
   routeL1WithSource(text, items, {allowSimilar:true});
 const candidate = (trigger, id = "one", name = "快捷键") => ({...shortcut, id, trigger, name});
+
+test("新增 19 条内置指令的名称与触发语均精确匹配指定动作", async () => {
+  const entries = [
+    ["lasso","套索工具","切换套索"],["eyedropper","吸管工具","切换吸管"],["text","文字工具","切换文字"],
+    ["pen","钢笔工具","切换钢笔"],["crop","裁剪工具","切换裁剪"],["gradient","渐变工具","切换渐变"],
+    ["clone","仿制图章工具","切换仿制图章"],["hand","抓手工具","切换抓手"],["zoom","缩放工具","切换缩放"],
+    ["toggle_visibility","切换图层显隐","切换显隐"],["add_mask","添加图层蒙版","添加蒙版"],
+    ["merge_visible","合并可见图层","合并所有可见图层"],["merge_down","向下合并图层","向下合并"],
+    ["convert_smart_object","转换为智能对象","转为智能对象"],["select_all","全选","全部选中"],
+    ["deselect","取消选择","取消选区"],["invert","反选","反选选区"],
+    ["actual_pixels","实际像素","缩放到 100%"],["fit_screen","适合屏幕","适应屏幕"]
+  ];
+  const lib = mockLibrary(), executed = [];
+  const ctl = new Controller({...offline,connected:true,execute:async cmd=>{executed.push(cmd);return "ok";}},
+    ()=>defaults,async()=>assert.fail(),lib);
+  for (const [i,[id,name,trigger]] of entries.entries()) {
+    const action = i<9 ? "switch_tool" : i<14 ? "layer_operation" : i<17 ? "selection_operation" : "view_operation";
+    const command = {action,args:i<9 ? {tool:id} : {operation:id}};
+    for (const text of [name,trigger]) {
+      const hit = localRoute(text);
+      assert.equal(hit.route,"L1",text);
+      assert.equal(hit.match.id,id);
+      assert.deepEqual(hit.match.command,command);
+    }
+    assert.equal((await ctl.submit(input(trigger))).route,"L1");
+    assert.deepEqual(executed.at(-1),command);
+  }
+  assert.equal(lib.history.length,19);
+});
+
+const layerCommand = operation => ({action:"layer_operation",args:{operation}});
+const readyMatcher = match => ({setEnabled(){},getStatus:()=>({state:"ready"}),match});
+
+test("合并白名单检查原文与 NFKC，三个入口在语义、执行和历史之前拒绝", async () => {
+  const lib = mockLibrary(), calls = [];
+  const effect = name => async()=>{calls.push(name);return [];};
+  const ctl = new Controller({...offline,connected:true,execute:effect("执行")},()=>defaults,effect("L2"),
+    lib,effect("快捷键"),readyMatcher(effect("向量")));
+  const down = lib.app.items.find(i=>i.id==="merge_down");
+  async function rejected(text) {
+    for (const result of [await ctl.submit(input(text)),await ctl.generate(text),await ctl.testCommand(text)])
+      assert.equal(result.state,"Error",text);
+  }
+  for (const text of ["请合并当前图层","不执行向下合并","向下合并好不好","向㊦合并","向下合并！","向下合，并",
+      "新建图层再 向下合并","新建图层后向下合并","请帮我向下合并","请合并所有可见图层？"]) {
+    assert.equal(authorizedMergeOp(text),undefined,text);
+    assert.equal(localRoute(text),undefined,text);
+    assert.equal(routeL1(text,[]),undefined,text);
+    await rejected(text);
+  }
+  for (const text of ["不执行向下合并","向下合并好不好","压平画面","合并所有可见图层"]) {
+    lib.app.items = [{...down,trigger:text}];
+    await rejected(text);
+  }
+  assert.throws(()=>localRoute("合并所有可见图层",lib.app.items),/合并方向/);
+  assert.deepEqual([calls,lib.history],[[],[]]);
+  assert.equal(authorizedMergeOp(" 给 我 向 下 合 并 图 层 "),"merge_down");
+  assert.equal(authorizedMergeOp("帮我合并可见图层"),"merge_visible");
+  assert.equal(localRoute("请向下合并",[candidate("向下合并")]),undefined);
+  assert.equal(similarItem("请压平画面",[{...down,trigger:"压平画面"}]),undefined);
+});
+
+test("L2 合并必须单条且方向一致，整组预检不执行前置动作", async () => {
+  const down = layerCommand("merge_down"), visible = layerCommand("merge_visible");
+  const create = layerCommand("create"), lib = mockLibrary(), executed = [], calls = [];
+  let result;
+  const ctl = new Controller({...offline,connected:true,execute:async cmd=>{executed.push(cmd);return "ok";}},
+    ()=>defaults,async text=>{calls.push(text);return result;},lib);
+  for (const [text,commands] of [["请向下合并",[visible]],["请合并可见图层",[down]],["请向下合并",[down,down]],
+      ["请向下合并",[create,down]],["请向下合并",[down,create]],["未知",[visible]]]) {
+    result = commands;
+    assert.equal((await ctl.submit(input(text))).state,"Error",text);
+    assert.equal((await ctl.generate(text)).state,"Error",text);
+  }
+  assert.equal(calls.length,12);
+  assert.deepEqual([executed,lib.history],[[],[]]);
+  result = [down];
+  assert.equal((await ctl.testCommand("请向下合并")).state,"NotFound");
+  assert.deepEqual(await ctl.generate("请向下合并"),{state:"Preview",command:down});
+  assert.equal((await ctl.submit(input("请向下合并"))).route,"L2");
+  assert.deepEqual(executed,[down]);
+  assert.deepEqual(lib.history,["请向下合并"]);
+});
+
+test("ready 匹配器过滤合并关键词和向量候选，原数组替换时重建索引并拒绝过期推理", async () => {
+  const lib = mockLibrary(), pools = [];
+  const down = lib.app.items.find(i=>i.id==="merge_down");
+  const pen = lib.app.items.find(i=>i.id==="pen");
+  lib.app.items = [{...down,trigger:"压平画面"},pen];
+  let replace = false;
+  const matcher = readyMatcher(async (_,items)=>{
+    pools.push(items);
+    if (replace) lib.app.items = [...lib.app.items];
+    return {id:replace ? pen.id : down.id};
+  });
+  const ctl = new Controller(offline,()=>defaults,async()=>assert.fail(),lib,undefined,matcher);
+  assert.equal((await ctl.testCommand("请向下合并")).state,"NotFound");
+  assert.equal(pools.length,0);
+  for (const text of ["请压平画面","陌生词"]) assert.equal((await ctl.testCommand(text)).state,"NotFound");
+  assert.deepEqual(pools,[[pen],[pen]]);
+  assert.equal(pools[0],pools[1]);
+  assert.equal((await ctl.testCommand("请钢笔工具")).route,"L1.5");
+  lib.app.items = [down,{...pen,trigger:"压平画面"}];
+  assert.equal((await ctl.testCommand("请压平画面","pen")).route,"L1.5");
+  replace = true;
+  assert.match((await ctl.testCommand("陌生词")).message,/指令库已变更/);
+  assert.notEqual(pools.at(-1),pools[0]);
+  assert.deepEqual(lib.history,[]);
+});
 
 test("L1 优先保留原参数，L1.5 先统一动词再去前缀和虚词，空键不匹配", () => {
   assert.equal(localRoute(" 切换，铅笔！").route,"L1");
@@ -92,7 +217,7 @@ test("L1 优先保留原参数，L1.5 先统一动词再去前缀和虚词，空
   assert.equal(localRoute("请一下",[candidate("帮我","empty","吧")]),undefined);
   assert.equal(localRoute("请甲",[candidate("甲乙")]),undefined);
   assert.equal(localRoute("请甲",[candidate("甲")]).match.id,"one");
-  assert.equal(localRoute("请合并当前图层",[candidate("合并当前图层")]).route,"L1.5");
+  assert.equal(localRoute("请合并当前图层",[candidate("合并当前图层")]),undefined);
 });
 
 test("L1.5 Dice 按重复次数取交集，包含 0.72 得分和 0.12 分差边界", () => {
@@ -213,7 +338,12 @@ test("语义请求携带精简上下文、本地无密钥时省略认证头", as
       assert.equal(url,defaults.llm.baseUrl+"/chat/completions");
       assert.equal(options.headers.Authorization,"Bearer test-only");
       const body=JSON.parse(options.body), payload=JSON.parse(body.messages[1].content);
-      assert.equal(body.tools.length,7);
+      assert.equal(body.tools.length,9);
+      const operations = name => body.tools.find(t=>t.function.name===name).function.parameters.properties.operation.enum;
+      assert.deepEqual(operations("selection_operation"),["select_all","deselect","invert"]);
+      assert.deepEqual(operations("view_operation"),["actual_pixels","fit_screen","zoom"]);
+      for (const op of ["add_mask","merge_visible","merge_down","convert_smart_object"])
+        assert.ok(operations("layer_operation").includes(op));
       assert.equal(payload.presets.length,8);
       assert.equal(payload.context.layer,"线稿");
       assert.ok(!options.body.includes(config.llm.apiKey));
@@ -265,6 +395,71 @@ test("断线可发送快捷键，本地测试与单条生成只预览，整组�
   assert.equal(count,2);
   assert.deepEqual(lib.history,["建立组"]);
 });
+test("模拟客户端撤销、重做完整还原画笔、选区、视图、图层和活动索引，失败不动历史", () => {
+  const {execute,snapshot} = createMockDocument();
+  const run = (action,operation,extra={})=>execute({action,args:{operation,...extra}});
+  const layer = (op,extra)=>run("layer_operation",op,extra);
+  const history = (operation,steps=1)=>run("history_operation",operation,{steps});
+  const initial = snapshot();
+  assert.throws(()=>layer("merge_down"),/向下合并/);
+  assert.throws(()=>layer("merge_visible"),/不足/);
+  assert.throws(()=>layer("select",{name:"不存在"}),/未找到/);
+  assert.throws(()=>history("undo"),/不足/);
+  execute({action:"switch_tool",args:{tool:"clone"}});
+  execute({action:"set_brush_properties",args:{size:83}});
+  run("selection_operation","select_all");
+  assert.equal(snapshot().state.selection,"all");
+  run("selection_operation","invert");
+  assert.equal(snapshot().state.selection,"none");
+  run("selection_operation","select_all");
+  run("selection_operation","deselect");
+  assert.equal(snapshot().state.selection,"none");
+  run("view_operation","actual_pixels");
+  assert.equal(snapshot().state.zoom,100);
+  run("view_operation","zoom",{percent:250});
+  assert.equal(snapshot().state.zoom,250);
+  run("view_operation","zoom",{percent:-50,relative:true});
+  assert.equal(snapshot().state.zoom,200);
+  run("view_operation","zoom",{percent:5000,relative:true});
+  assert.equal(snapshot().state.zoom,3200);
+  history("undo",3);
+  assert.equal(snapshot().state.zoom,100);
+  run("view_operation","fit_screen");
+  assert.equal(snapshot().state.view,"fit_screen");
+  run("view_operation","actual_pixels");
+  run("selection_operation","select_all");
+  layer("create",{name:"底稿"});
+  layer("add_mask");
+  layer("convert_smart_object");
+  const edited = snapshot();
+  assert.equal(edited.layers[1].mask,true);
+  assert.equal(edited.layers[1].smartObject,true);
+  assert.equal(edited.state.view,"actual_pixels");
+  assert.equal(edited.state.size,83);
+  layer("merge_down");
+  const merged = snapshot();
+  assert.deepEqual([merged.layers.length,merged.current],[1,0]);
+  history("undo");
+  assert.deepEqual(snapshot(),edited);
+  assert.throws(()=>layer("add_mask"),/已有/);
+  assert.throws(()=>history("redo",2),/不足/);
+  history("redo");
+  assert.deepEqual(snapshot(),merged);
+  history("undo",14);
+  assert.deepEqual(snapshot(),initial);
+  history("redo",13);
+  assert.deepEqual(snapshot(),edited);
+  layer("toggle_visibility");
+  layer("create",{name:"顶层"});
+  const before = snapshot();
+  layer("merge_visible");
+  assert.deepEqual(snapshot().layers.map(l=>[l.name,l.visible]),[["底稿",false],["顶层",true]]);
+  assert.equal(snapshot().current,1);
+  assert.throws(()=>history("redo"),/不足/);
+  history("undo");
+  assert.deepEqual(snapshot(),before);
+});
+
 test("固定回环端口联调：握手、同步、精确匹配、连续执行、断线重连", async t => {
   const server = new PsServer();
   const app = new PhotoshopAdapter(server);
@@ -287,6 +482,13 @@ test("固定回环端口联调：握手、同步、精确匹配、连续执行�
   await run("撤销");
   assert.equal(app.context.layer,"线稿");
   await run("重做");
+  assert.equal(app.context.layer,"线稿 副本");
+  for (const text of ["切换套索","全部选中","反选选区","取消选区","缩放到 100%","适应屏幕",
+      "添加蒙版","转为智能对象","向下合并","合并所有可见图层"])
+    assert.equal((await run(text)).route,"L1",text);
+  assert.equal(app.context.layer,"线稿");
+  assert.equal((await run("向下合并")).state,"Error");
+  await run("撤销2步");
   assert.equal(app.context.layer,"线稿 副本");
   mock.disconnect();
   await until(()=>!app.connected && app.presets.length===0);
@@ -351,12 +553,54 @@ test("迁移先落库后置位，来源指纹可应对中断和改名，冲突�
   assert.deepEqual(alias.command.args,{presetName:"My Brush",group:"My Set"});
   library.change({kind:"save",item:{...alias,name:"已改名"}});
   const store = new ConfigStore(dir);
-  assert.equal(store.library.app.items.length,11);
+  assert.equal(store.library.app.items.length,30);
   assert.deepEqual(store.current.llm,{kind:"openai",baseUrl:old.baseUrl,model:old.model,timeoutMs:999,apiKey:"fake"});
   assert.equal(store.current.migratedAliasesToLibrary,true);
   assert.equal("aliases" in JSON.parse(readFileSync(file)),false);
   store.library.change({kind:"delete",id:alias.id});
-  assert.equal(new ConfigStore(dir).library.app.items.length,10);
+  assert.equal(new ConfigStore(dir).library.app.items.length,29);
+});
+test("旧别名优先占用新触发语，补齐落盘失败后重启补偿，冲突项与删除项不复活", () => {
+  const dir = directory(), file = join(dir,"config.json");
+  writeFileSync(file,JSON.stringify({...defaults,aliases:[{keyword:"切 换 套 索！",tool:"brush"}]}));
+  const library = new LibraryStore(dir), save = library.save.bind(library);
+  library.save = next=>{
+    if (next.seededBuiltins?.length===28) throw new Error("补齐中断");
+    save(next);
+  };
+  assert.throws(()=>new ConfigStore(dir,library),/补齐中断/);
+  assert.equal(JSON.parse(readFileSync(file)).migratedAliasesToLibrary,true);
+  assert.equal(library.app.items.length,10);
+  assert.equal(new LibraryStore(dir).current.seededBuiltins.length,9);
+  const store = new ConfigStore(dir).library;
+  assert.equal(store.app.items.length,28);
+  assert.equal(store.current.seededBuiltins.length,28);
+  const alias = store.app.items.find(i=>i.source);
+  assert.equal(alias.command.args.tool,"brush");
+  assert.ok(!store.app.items.some(i=>i.id==="lasso"));
+  for (const id of [alias.id,"zoom"]) store.change({kind:"delete",id});
+  assert.equal(new ConfigStore(dir).library.app.items.length,26);
+});
+test("无种入记录的旧库保留已删基线与自定义 ID，跨字段避让并复用规范化分组", () => {
+  const dir = directory(), old = defaultLibrary(true), app = old.apps[0];
+  delete old.seededBuiltins;
+  app.items.shift();
+  app.groups.push("选 区");
+  app.items.push({...shortcut,id:"pen",name:"保留我的钢笔",trigger:"添 加 图层蒙版！"});
+  writeFileSync(join(dir,"library.json"),JSON.stringify(old));
+  writeFileSync(join(dir,"config.json"),JSON.stringify({...defaults,migratedAliasesToLibrary:true}));
+  const store = new ConfigStore(dir).library;
+  assert.equal(store.app.items.length,26);
+  assert.equal(store.current.seededBuiltins.length,28);
+  assert.ok(!store.app.items.some(i=>["pencil","add_mask"].includes(i.id)));
+  assert.equal(store.app.items.find(i=>i.id==="pen").type,"shortcut");
+  assert.equal(store.app.items.filter(i=>i.group==="选 区").length,3);
+  assert.ok(!store.app.groups.includes("选区"));
+  const items = store.app.items;
+  store.seedBuiltins();
+  assert.equal(store.app.items,items);
+  store.change({kind:"delete",id:"pen"});
+  assert.equal(new ConfigStore(dir).library.app.items.length,25);
 });
 test("损坏文件保留 .bak，分组改名与删除、历史去重和上限", () => {
   const dir = directory();
