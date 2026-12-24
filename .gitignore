@@ -2,6 +2,7 @@ node_modules/
 dist/
 release/
 .pack-stage/
+apps/desktop/models/bge-small-zh-v1.5/
 *.tsbuildinfo
 *.log
 .env*

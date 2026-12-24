@@ -38,6 +38,16 @@
             <p>点击热键输入框后按下组合键。插件连接地址为 127.0.0.1:8765。</p>
           </section>
           <section class="formrow">
+            <h3>本地语义匹配</h3>
+            <p id="matcherStatus" role="status">正在读取模型状态…</p>
+            <div class="formgrid">
+              <label class="full"><input type="checkbox" role="switch" id="matcherEnabled"> 启用离线模型 bge-small-zh-v1.5</label>
+              <label>最低相似度（0.5–0.99）<input class="field" id="minScore" type="number" min="0.5" max="0.99" step="any" required></label>
+              <label>最低分差（0–0.5）<input class="field" id="minMargin" type="number" min="0" max="0.5" step="any" required></label>
+            </div>
+            <p>分差指前两条候选指令的相似度之差。提高任一阈值会让匹配更严格。</p>
+          </section>
+          <section class="formrow">
             <h3>外部语言模型</h3>
             <p>本地未匹配或请求生成时，会将输入、当前工具和图层、相关笔刷名称发送到所选服务。</p>
             <div class="formgrid">

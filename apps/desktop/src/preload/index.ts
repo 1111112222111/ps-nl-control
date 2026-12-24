@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Config, HistoryItem, LibraryApp, LibraryChange, Preview, Result, Status } from "@ps/protocol";
+import type { Config, HistoryItem, LibraryApp, LibraryChange, MatcherStatus, Preview, Result, Status } from "@ps/protocol";
 
 type Settings = Omit<Config, "llm" | "migratedAliasesToLibrary"> & { llm: Omit<Config["llm"], "apiKey"> };
 type SaveResult = { ok: true; hasKey: boolean } | { ok: false; message: string };
@@ -20,6 +20,7 @@ const bridge = {
   change: (value: LibraryChange): Promise<LibraryApp> => ipcRenderer.invoke("change", value),
   testCommand: (text: string, id?: string): Promise<Result> => ipcRenderer.invoke("test", text, id),
   generate: (text: string): Promise<Preview> => ipcRenderer.invoke("generate", text),
+  matcherStatus: (): Promise<MatcherStatus> => ipcRenderer.invoke("matcher-status"),
   readConfig: (): Promise<{ config: Settings; hasKey: boolean; warning: string }> => ipcRenderer.invoke("read-config"),
   saveConfig: (value: Settings & { llm: { apiKey?: string } }): Promise<SaveResult> => ipcRenderer.invoke("save-config", value)
 };

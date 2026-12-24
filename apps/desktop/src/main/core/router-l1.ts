@@ -70,8 +70,9 @@ const opposites = [
 
 function similarKey(text: string) {
   return normalizeCommandText(text)
-    .replace(/切换到|切换成|切换为|换到|换成|换为|切到|切成|切为|改为|改成|使用|选用/g, "切换")
     .replace(/^(?:请|帮我|给我|麻烦|我想|我要)+/, "")
+    .replace(/切换到|切换成|切换为|换到|换成|换为|切到|切成|切为|改为|改成|使用|选用/g, "切换")
+    .replace(/^(?:切(?!换)|换)/, "切换")
     .replace(/一下|[吧呢啊了个把将为成到]/g, "");
 }
 
@@ -85,15 +86,27 @@ function bigrams(text: string) {
   return { counts, size: chars.length - 1 };
 }
 
-function similarItem(input: string, items: LibraryItem[]) {
+export function unsafeForSimilarity(input: string) {
+  return negation.test(input) || compound.test(input) || digit.test(input);
+}
+
+export function hasDigits(item: LibraryItem) {
+  return digit.test(item.trigger) || digit.test(item.name);
+}
+
+export function opposite(key: string, value: string) {
+  return opposites.some(([a, b]) => (a.test(key) && b.test(value)) || (b.test(key) && a.test(value)));
+}
+
+export function similarItem(input: string, items: LibraryItem[]) {
   // 必须在去掉空白和标点之前检查原文，尤其是首尾换行。
-  if (negation.test(input) || compound.test(input) || digit.test(input)) return;
+  if (unsafeForSimilarity(input)) return;
   const key = similarKey(input);
   if (!key) return;
 
   const candidates = new Map<string, { item: LibraryItem; keys: Set<string> }>();
   for (const item of items) {
-    if (digit.test(item.trigger) || digit.test(item.name)) continue;
+    if (hasDigits(item)) continue;
     const candidate = candidates.get(item.id) ?? { item, keys: new Set<string>() };
     for (const field of [item.trigger, item.name]) {
       const value = similarKey(field);
@@ -113,7 +126,7 @@ function similarItem(input: string, items: LibraryItem[]) {
   const query = bigrams(key);
   if (!query.size) return;
   function dice(value: string) {
-    if (opposites.some(([a, b]) => (a.test(key) && b.test(value)) || (b.test(key) && a.test(value)))) return 0;
+    if (opposite(key, value)) return 0;
     const other = bigrams(value);
     let shared = 0;
     for (const [pair, count] of other.counts) shared += Math.min(count, query.counts.get(pair) ?? 0);

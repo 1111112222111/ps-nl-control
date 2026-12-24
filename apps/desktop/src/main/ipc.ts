@@ -71,6 +71,7 @@ export function registerIpc(ipc: IpcMain, bar: BrowserWindow, workspace: () => B
     if (item?.enabled) fill(item.trigger || item.name);
   });
   ipc.handle("generate", (event, text) => { guard(event, workspace()); return controller.generate(text); });
+  ipc.handle("matcher-status", event => { guard(event, workspace()); return controller.matcherStatus(); });
   ipc.handle("read-config", event => {
     guard(event, workspace());
     const { llm: { apiKey, ...llm }, migratedAliasesToLibrary, ...rest } = store.current;
@@ -88,6 +89,7 @@ export function registerIpc(ipc: IpcMain, bar: BrowserWindow, workspace: () => B
       if (!supplied && current.llm.apiKey && next.llm.baseUrl !== current.llm.baseUrl)
         throw new Error("修改 API 地址后，请重新输入或移除原密钥");
       apply(next);
+      if (current.localMatcher?.enabled !== next.localMatcher?.enabled) controller.configureMatcher();
       bar.webContents.send("status", status());
       return { ok: true, hasKey: !!next.llm.apiKey };
     } catch (error) {

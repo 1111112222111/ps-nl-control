@@ -1,8 +1,10 @@
 import {
-  defaultLibrary, normalizeCommandText, type CommandInput, type Config, type Preview, type Result, type ShortcutSpec
+  defaultLibrary, defaults, normalizeCommandText, type CommandInput, type Config, type Preview, type Result, type ShortcutSpec
 } from "@ps/protocol";
 import type { AppAdapter } from "./app-adapter";
-import { routeL1WithSource } from "./router-l1";
+import { routeL1, similarItem, unsafeForSimilarity } from "./router-l1";
+import { KeywordIndex, keywordText } from "./keyword-index";
+import { EmbeddingMatcher } from "./embedding-classifier";
 import { routeL2 } from "./router-l2";
 import { log } from "../logger";
 import type { LibraryStore } from "../library-store";
@@ -19,14 +21,55 @@ function checked(input: string) {
 
 export class Controller {
   private busy = false;
+  private index?: KeywordIndex;
   constructor(private app: AppAdapter, private config: () => Config, private semantic = routeL2,
     private library: Pick<LibraryStore, "app" | "remember"> = { app: defaultLibrary().apps[0], remember() {} },
-    private send: (spec: ShortcutSpec) => Promise<string> = async () => { throw new Error("未启用快捷键发送"); }) {}
+    private send: (spec: ShortcutSpec) => Promise<string> = async () => { throw new Error("未启用快捷键发送"); },
+    private matcher = process.versions.electron ? new EmbeddingMatcher(require("electron").app.getPath("userData")) : undefined) {
+    this.configureMatcher();
+  }
 
-  testCommand(input: string, expectedId?: string): Result {
+  configureMatcher() {
+    void this.matcher?.setEnabled((this.config().localMatcher ?? defaults.localMatcher).enabled);
+  }
+
+  matcherStatus() {
+    return this.matcher?.getStatus() ?? { state: "unavailable" as const, message: "模型不可用，使用原有本地匹配" };
+  }
+
+  private async local(input: string) {
+    const items = this.library.app.items;
+    const exact = routeL1(input, items);
+    if (exact) return { match: exact, route: "L1" as const };
+    if (unsafeForSimilarity(input)) return;
+    const options = this.config().localMatcher ?? defaults.localMatcher;
+    if (options.enabled && this.matcher?.getStatus().state === "ready") {
+      if (!keywordText(input)) return;
+      if (this.index?.items !== items) this.index = new KeywordIndex(items);
+      const hit = this.index.match(input);
+      if (hit.kind === "unique") return { match: hit.item, route: "L1.5" as const };
+      const candidates = hit.kind === "candidates" ? hit.items : items;
+      const result = await this.matcher.match(input, candidates, options);
+      // 推理期间可能编辑或停用指令，不能执行旧快照。
+      if (this.library.app.items !== items) {
+        const current = this.library.app.items.find(item => item.id === result?.id);
+        if (current && !current.enabled) return { match: current, route: "L1.8" as const };
+        throw new Error("指令库已变更，请重新输入");
+      }
+      if (this.matcher.getStatus().state === "ready") {
+        const match = candidates.find(item => item.id === result?.id);
+        if (match) return { match, route: "L1.8" as const };
+        return;
+      }
+    }
+    const match = similarItem(input, items);
+    if (match) return { match, route: "L1.5" as const };
+  }
+
+  async testCommand(input: string, expectedId?: string): Promise<Result> {
     try {
       checked(input);
-      const local = routeL1WithSource(input, this.library.app.items, { allowSimilar: true });
+      const local = await this.local(input);
       if (!local) return missed;
       const { match, route } = local;
       if ("enabled" in match && !match.enabled) return disabled;
@@ -42,7 +85,7 @@ export class Controller {
     try {
       const text = checked(input);
       if (!normalizeCommandText(text)) return missed;
-      const match = routeL1WithSource(text, this.library.app.items, { allowSimilar: false })?.match;
+      const match = routeL1(text, this.library.app.items);
       if (match && "enabled" in match && !match.enabled) return disabled;
       if (match?.type === "shortcut") throw new Error("请通过快捷键编辑器管理此指令");
       const commands = match ? [match.command] : await this.semantic(text, this.config(), this.app.context, this.app.presets);
@@ -61,7 +104,7 @@ export class Controller {
       const text = checked(raw);
       if (!normalizeCommandText(text)) return missed;
       const { session, presets, context } = this.app;
-      const local = routeL1WithSource(raw, this.library.app.items, { allowSimilar: true });
+      const local = await this.local(raw);
       const match = local?.match;
       if (match && "enabled" in match && !match.enabled) return disabled;
       const messages: string[] = [];

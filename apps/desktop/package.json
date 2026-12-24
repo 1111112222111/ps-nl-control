@@ -3,6 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "main": "dist/main/index.js",
-  "dependencies": { "@ps/protocol": "1.0.0", "ws": "8.21.3" },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@ps/protocol": "1.0.0",
+    "ws": "8.21.3"
+  },
   "devDependencies": { "electron": "33.4.11" }
 }

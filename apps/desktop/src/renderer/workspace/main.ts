@@ -34,9 +34,21 @@
     timer = window.setTimeout(() => { el("toast").hidden = true; }, 3200);
   }
   const reason = (e: unknown) => e instanceof Error ? e.message.replace(/^.*?Error: /, "") : "操作失败，请重试";
+  let statusTimer: number;
+  async function refreshMatcher() {
+    window.clearTimeout(statusTimer);
+    if (el("preferences").hidden) return;
+    try {
+      const status = await api.matcherStatus();
+      el("matcherStatus").textContent = status.message;
+      if (status.state === "loading" || status.state === "ready")
+        statusTimer = window.setTimeout(refreshMatcher, status.state === "loading" ? 600 : 5000);
+    } catch { el("matcherStatus").textContent = "无法读取本地模型状态"; }
+  }
   function switchTab(settings: boolean) {
     el("library").hidden = settings;
     el("preferences").hidden = !settings;
+    void refreshMatcher();
     el("viewTitle").textContent = settings ? "设置" : "指令库";
     el("app").classList.toggle("sel", !settings);
     el("app").setAttribute("aria-current", settings ? "false" : "page");
@@ -338,6 +350,9 @@
     groups(picker,"");
     render();
     const { config, hasKey, warning } = await api.readConfig();
+    const matcher = config.localMatcher!;
+    input("matcherEnabled").checked = matcher.enabled;
+    for (const id of ["minScore","minMargin"] as const) input(id).value = String(matcher[id]);
     for (const id of ["hotkey","autoHideMs"] as const) input(id).value = String(config[id]);
     for (const id of ["kind","baseUrl","model","timeoutMs"] as const) input(id).value = String(config.llm[id]);
     keyState(hasKey);
@@ -350,11 +365,13 @@
       try {
         const result = await api.saveConfig({
           ...config, hotkey: input("hotkey").value, autoHideMs: input("autoHideMs").valueAsNumber,
+          localMatcher: { enabled: input("matcherEnabled").checked,
+            minScore: input("minScore").valueAsNumber, minMargin: input("minMargin").valueAsNumber },
           llm: { kind: input("kind").value === "local" ? "local" : "openai",
             baseUrl: input("baseUrl").value, model: input("model").value, timeoutMs: input("timeoutMs").valueAsNumber,
             ...(remove.checked ? { apiKey: "" } : key.value.trim() ? { apiKey:key.value.trim() } : {}) }
         });
-        if (result.ok) { keyState(result.hasKey); notify("设置已保存，热键已生效"); }
+        if (result.ok) { keyState(result.hasKey); notify("设置已保存，热键已生效"); void refreshMatcher(); }
         else notify(result.message, true);
       } catch { notify("无法保存，请重试", true); }
       finally { save.disabled = false; }

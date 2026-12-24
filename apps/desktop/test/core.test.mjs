@@ -120,7 +120,7 @@ test("L1.5 按 id 合并名称与触发语，归一化冲突和相似度并列�
   const lib = mockLibrary(), calls = [];
   lib.app.items.push({...candidate("选用铅笔","other"),enabled:false});
   const ctl = new Controller(offline,()=>defaults,async text=>{calls.push(text);return [];},lib);
-  assert.equal(ctl.testCommand("请切到铅笔","pencil").state,"NotFound");
+  assert.equal((await ctl.testCommand("请切到铅笔","pencil")).state,"NotFound");
   assert.equal((await ctl.submit(input("请切到铅笔"))).state,"NotFound");
   assert.deepEqual(calls,["请切到铅笔"]);
   assert.deepEqual(lib.history,[]);
@@ -137,7 +137,7 @@ test("L1.5 对原文拦截否定、复合动作和首尾换行，控制器仅在
   const texts = ["不要切换铅笔","别撤销上一步","复制当前图层并撤销","切换为铅笔\n撤销",
     "\n切换为铅笔","切换为铅笔\r","切换为\r\n铅笔","切换为铅笔，","请复制当前图层;"];
   for (const text of texts) {
-    assert.equal(ctl.testCommand(text).state,"NotFound",text);
+    assert.equal((await ctl.testCommand(text)).state,"NotFound",text);
     assert.equal((await ctl.submit(input(text))).state,"NotFound",text);
   }
   assert.deepEqual(calls,texts.map(text=>text.trim()));
@@ -173,10 +173,10 @@ test("L1.5 预览校验 expectedId，提交透传路由，生成只走精确、�
   const app = {...offline,connected:true,execute:async cmd=>{executed.push(cmd);return "ok";}};
   const semantic = async text=>{calls.push(text);return [{action:"get_context",args:{}}];};
   const ctl = new Controller(app,()=>defaults,semantic,lib,async key=>{sent.push(key);return "ok";});
-  assert.equal(ctl.testCommand("切换为铅笔","pencil").route,"L1.5");
-  assert.equal(ctl.testCommand("切换为铅笔","brush").state,"NotFound");
-  assert.equal(ctl.testCommand("复制作当前图层","duplicate").route,"L1.5");
-  assert.equal(ctl.testCommand("复制作当前图层","pencil").state,"NotFound");
+  assert.equal((await ctl.testCommand("切换为铅笔","pencil")).route,"L1.5");
+  assert.equal((await ctl.testCommand("切换为铅笔","brush")).state,"NotFound");
+  assert.equal((await ctl.testCommand("复制作当前图层","duplicate")).route,"L1.5");
+  assert.equal((await ctl.testCommand("复制作当前图层","pencil")).state,"NotFound");
   assert.equal((await ctl.generate("切换铅笔")).command.args.tool,"pencil");
   assert.equal((await ctl.generate("新建图层 My Layer")).command.args.name,"My Layer");
   for (const text of ["切换为铅笔","复制作当前图层","请建立组"])
@@ -199,7 +199,7 @@ test("L1.5 归一化和 Dice 命中停用 API 或快捷键时不调用语义、�
   for (const item of [lib.app.items.find(i=>i.id==="duplicate"),candidate("复制当前图层")]) {
     lib.app.items = [{...item,enabled:false}];
     for (const text of ["请复制当前图层","复制作当前图层"]) {
-      assert.equal(ctl.testCommand(text).state,"Disabled");
+      assert.equal((await ctl.testCommand(text)).state,"Disabled");
       assert.equal((await ctl.submit(input(text))).state,"Disabled");
     }
   }
@@ -246,8 +246,8 @@ test("断线可发送快捷键，本地测试与单条生成只预览，整组�
   const app = {...offline}, lib = mockLibrary();
   let count=0;
   const ctl = new Controller(app,()=>config,async()=>parseCalls(compound),lib,async()=>{ count++;return "ok"; });
-  assert.equal(ctl.testCommand("建立组","group").state,"Success");
-  assert.equal(ctl.testCommand("未知").state,"NotFound");
+  assert.equal((await ctl.testCommand("建立组","group")).state,"Success");
+  assert.equal((await ctl.testCommand("未知")).state,"NotFound");
   assert.equal((await ctl.generate("新建图层 My Layer")).state,"Preview");
   assert.equal((await ctl.generate("组合")).state,"Error");
   assert.equal(count,0);
