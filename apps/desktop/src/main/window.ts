@@ -11,6 +11,7 @@ export function createWindow(page: "command-bar" | "workspace") {
     minWidth: bar ? undefined : 750, minHeight: bar ? undefined : 520,
     frame: !bar, resizable: !bar, alwaysOnTop: bar, skipTaskbar: bar,
     roundedCorners: true,
+    icon: join(__dirname, "../assets/icon.ico"),
     ...(!bar && { titleBarStyle: "hidden", titleBarOverlay: { color: "#ffffff", symbolColor: "#475062", height: 48 } }),
     backgroundColor: "#FFFFFF", autoHideMenuBar: true,
     webPreferences: {

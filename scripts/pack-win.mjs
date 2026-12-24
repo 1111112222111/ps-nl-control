@@ -41,8 +41,10 @@ async function main() {
     electronVersion: "33.4.11",
     electronDist: join(root, "node_modules", "electron", "dist"),
     win: {
+      icon: join(root, "apps", "desktop", "assets", "icon.ico"),
       target: [{ target: "portable", arch: ["x64"] }],
-      signAndEditExecutable: false
+      signAndEditExecutable: true,
+      signExecutable: false
     },
     portable: {
       artifactName: "PS-NL-Control-1.0.0-portable.exe"
