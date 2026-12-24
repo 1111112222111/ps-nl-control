@@ -1,0 +1,24 @@
+{
+  "name": "ps-nl-v1",
+  "private": true,
+  "workspaces": [
+    "packages/protocol",
+    "apps/desktop",
+    "apps/ps-uxp"
+  ],
+  "scripts": {
+    "typecheck": "tsc -b && npm run check -w @ps/uxp",
+    "build": "tsc -b && node scripts/copy-assets.mjs",
+    "pack": "npm run build && node scripts/pack-win.mjs",
+    "start": "npm run build && electron apps/desktop",
+    "smoke": "npm run build && electron scripts/smoke-desktop.cjs",
+    "test": "npm run build && node --test",
+    "mock": "node scripts/mock-ps-client.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.0",
+    "@types/ws": "8.18.1",
+    "electron-builder": "^26.18.0",
+    "typescript": "5.9.3"
+  }
+}

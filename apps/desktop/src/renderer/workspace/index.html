@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>自然语言指令</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <main id="workspace">
+    <header class="drag"><div class="brand row"><svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 8l8 8-8 8" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 6L14 26" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round"/><circle cx="25" cy="24" r="3" fill="#305cf1"/></svg><b>自然语言指令</b></div><div id="viewTitle">指令库</div></header>
+    <nav id="side" aria-label="应用与设置">
+      <div id="appList"><div class="caption">应用</div>
+        <button id="app" class="app-item sel" aria-current="page"><span class="ps">Ps</span><span class="trunc">Photoshop 2026</span></button>
+      </div>
+      <div class="sidefoot"><button id="settingsLink"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2.5-.2 2 3.5L20 11v2l1.5 2.7-2 3.5L17 19l-2 1-1 2h-4l-1-2-2-1-2.5.2-2-3.5L4 13v-2L2.5 8.3l2-3.5L7 5zM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0"/></svg>设置</button></div>
+    </nav>
+    <div id="desk">
+      <div id="main">
+        <section id="library">
+          <div class="toolbar row">
+            <label class="search row grow"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5"/></svg><input id="filter" type="search" placeholder="搜索指令或触发语" aria-label="搜索指令或触发语"><kbd>Ctrl F</kbd></label>
+            <select id="groupPicker" class="btn selectbox" aria-label="筛选分组"></select>
+            <button id="gen" class="btn primary" aria-expanded="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>生成指令<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          </div>
+          <div class="cols headings"><span>指令</span><span>触发语</span><span>类型</span><span class="enableHeading">启用</span></div>
+          <div id="results"></div>
+          <footer class="libraryfoot"><button id="newGroup" class="link"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建分组</button><span class="sep"></span><button id="foldAll" class="link muted">全部收起</button></footer>
+        </section>
+        <form class="page" id="preferences" hidden>
+          <section class="formrow">
+            <h3>唤起悬浮指令框</h3>
+            <div class="formgrid">
+              <label>全局热键<input class="field" id="hotkey" required placeholder="Alt+Space"></label>
+              <label>自动隐藏（毫秒）<input class="field" id="autoHideMs" type="number" min="200" max="60000" required></label>
+            </div>
+            <p>点击热键输入框后按下组合键。插件连接地址为 127.0.0.1:8765。</p>
+          </section>
+          <section class="formrow">
+            <h3>外部语言模型</h3>
+            <p>本地未匹配或请求生成时，会将输入、当前工具和图层、相关笔刷名称发送到所选服务。</p>
+            <div class="formgrid">
+              <label>服务类型<select class="field" id="kind"><option value="openai">OpenAI 兼容</option><option value="local">本地模型</option></select></label>
+              <label>模型名称<input class="field" id="model" required></label>
+              <label class="full">API 地址<input class="field" id="baseUrl" type="url" required></label>
+              <label>API 密钥<input class="field" id="apiKey" type="password" autocomplete="off"></label>
+              <label>请求超时（毫秒）<input class="field" id="timeoutMs" type="number" min="100" max="120000" required></label>
+              <label class="full"><input id="remove" type="checkbox"> 移除本机已保存的密钥</label>
+            </div>
+          </section>
+          <footer><span id="notice" role="status"></span><button class="btn primary" id="save" disabled>保存配置</button></footer>
+        </form>
+      </div>
+      <aside id="conversation" aria-label="对话生成" hidden>
+        <div class="chathead row"><span class="chatAvatar"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18l-3 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6ZM7 9h10M7 13h6"/></svg></span><h3 class="grow">对话生成</h3><button class="icon" id="closeChat" aria-label="关闭对话"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+        <div id="messages" role="log"><p class="intro">描述一个 Photoshop 操作，例如「将画笔大小设为 30」。确认预览后可保存到指令库。</p></div>
+        <form class="composer" id="chat">
+          <textarea id="prompt" aria-label="描述操作" placeholder="描述你想完成的操作…" required maxlength="1000"></textarea>
+          <div class="spread"><small>只生成预览，不执行</small><button id="send" class="btn primary" aria-label="生成预览"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button></div>
+        </form>
+      </aside>
+    </div>
+  </main>
+  <div class="actionMenu" id="genMenu" hidden>
+    <button id="shortcut"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M6 9h.15m3.85 0h.15m3.85 0h.15m3.85 0h.15M6 12h.15m3.85 0h.15m3.85 0h.15m3.85 0h.15M8 15.5h8"/></svg><span><b>快捷键</b><small>绑定按键或组合键</small></span></button>
+    <button id="custom"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18l-3 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6ZM7 9h10M7 13h6"/></svg><span><b>自定义</b><small>通过对话生成指令</small></span></button>
+  </div>
+  <div class="actionMenu" id="cmdMenu" hidden></div>
+  <dialog aria-labelledby="editorTitle"><form id="editor"></form></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

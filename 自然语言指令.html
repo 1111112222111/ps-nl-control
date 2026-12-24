@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自然语言指令 · 桌面交互原型</title>
+<style>
+:root{--ink:#1b2230;--sub:#616b7c;--muted:#717b8c;--line:#e5e8ef;--brand:#305cf1;--blue:#214edb;--tint:#edf3ff;--soft:#f7f9fc;--radius:17px}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft Yahei",sans-serif;color:var(--ink);background:#eaf0f9;min-height:100svh}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 16% 30%,#fafcffad,transparent 55%),radial-gradient(ellipse at 85% 89%,#c6d6f07a,transparent 68%),radial-gradient(#889cbb36 .75px,transparent .9px) 0 0/16px 16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{padding:0;background:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;border-radius:7px;transition:background .15s,color .15s}
+button:disabled{opacity:.46;cursor:default}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+button:hover:enabled{background:#1824420a}
+input,textarea{min-width:0;border:none;outline:none;background:none;padding:0}
+input::placeholder,textarea::placeholder{color:#828b9c}
+svg{flex:none;display:inline-block;vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h2{font-size:21px;letter-spacing:-.55px;font-weight:650}
+h3{font-size:14px;font-weight:600}
+small,.small{font-size:12px;color:var(--muted)}
+b,strong{font-weight:600}
+[hidden]{display:none!important}
+.flex,.row,.spread,.group,header,footer,nav{display:flex;align-items:center;gap:9px}
+.spread,header,footer{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.trunc{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.icon{width:30px;height:30px;color:var(--sub);flex:none}
+.icon:hover:enabled,.link:hover:enabled{color:var(--blue);background:var(--tint)}
+.link{font-size:13px;padding:5px 7px;color:var(--blue)}
+.btn{background:white;border:1px solid #dce1ea;padding:0 13px;height:34px;font-size:13px;font-weight:500;box-shadow:0 1px 2px #111a3010}
+.primary{background:var(--brand);box-shadow:inset 0 1px 0 #ffffff33,0 2px 4px #305cf12b;border:1px solid #2452e8;color:white}
+.primary:hover:enabled{background:#204ddd}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;min-height:19px;border:1px solid #dfe3eb;border-radius:5px;padding:0 4px;background:#fff;color:var(--sub);box-shadow:0 1px 0 #111a300b;font:12px/1.45 "Segoe UI",sans-serif}
+.keys{display:inline-flex;align-items:center;gap:4px}
+.stage{display:grid;grid-template-columns:minmax(352px, .45fr) minmax(700px,1fr);gap:clamp(22px,2.7vw,56px);align-items:center;max-width:1500px;width:95%;margin:auto;min-height:100svh;padding:58px 0}
+.win{background:#fff;min-width:0;border-radius:var(--radius);box-shadow:0 0 0 1px #182b5115,0 2px 4px #1b2e5810,0 11px 26px -10px #1b2e581a,0 36px 80px -24px #1b2e5833;position:relative;overflow:hidden}
+#palette{border-radius:16px;box-shadow:0 0 0 1px #33456518,0 3px 7px #182c5510,0 16px 40px -15px #1b2e582d,0 42px 85px -26px #19386d30}
+@media(min-width:1161px){
+ .stage:has(#palette:not([hidden])){align-content:center}
+ .stage:has(#palette:not([hidden])) #palette{align-self:start;margin-top:172px}
+ .stage.single:has(#palette:not([hidden])){grid-template-rows:300px}
+ .stage.single:has(#palette:not([hidden])) #palette{margin-top:0}
+}
+#palette .inputRow{gap:10px;padding:14px 15px 14px 17px;position:relative}
+#mark{display:flex;align-items:center}
+#query{font-size:16px;font-weight:500;caret-color:var(--brand);line-height:32px;width:100%}
+#query::placeholder{font-weight:400}
+#go{height:32px;padding:0 11px;border-radius:8px;font-size:13px;gap:6px}
+#match{display:flex;flex:1;min-width:0}
+.matchbox{min-width:0;padding:4px 5px;gap:5px;color:var(--blue);font-size:12px;font-weight:500}
+.matchbox:hover:enabled{background:#e7efff}
+.matchbox .trunc{min-width:0}
+.matchbox.muted{color:var(--sub)}
+#more{color:#58657b;font-weight:500;gap:5px;height:29px;padding:0 6px;font-size:12px}
+#more:hover:enabled{background:#e9eef7;color:var(--blue)}
+#more svg{transition:transform .15s}
+#more[aria-expanded="true"] svg{transform:rotate(180deg)}
+#palette .history{border-top:1px solid var(--line);padding:5px 10px 8px;overflow:auto;max-height:194px;overscroll-behavior:contain}
+.history .empty{padding:14px 8px;font-size:12px}
+.hist{height:36px;padding:0 9px;gap:12px;width:100%;font-size:13px}
+.hist small{font-size:12px}
+.hist.active,.hist:hover:enabled{background:var(--soft);color:var(--blue)}
+.hist.active small{color:var(--blue)}
+#palette footer{background:#f8fafe;border-top:1px solid var(--line);height:41px;padding:0 10px 0 13px;gap:6px}
+#palette footer .sep{height:13px;border-color:#dce2eb}
+#palette #config{height:28px;width:28px}
+.ps{width:21px;height:21px;display:inline-grid;place-items:center;background:#071e36;color:#45baff;border-radius:5px;font:600 14px/1 "Segoe UI",sans-serif;letter-spacing:-.6px;flex:none}
+.dot{height:7px;width:7px;border-radius:50%;background:#26b07a;display:inline-block}
+.sep{height:15px;border-left:1px solid var(--line);margin:0 1px}
+#workspace{height:644px}
+header{height:49px;flex:none;padding:0 6px 0 21px;font-size:13px;user-select:none}
+header .controls{gap:0}
+.controls button{width:40px;height:32px;color:#475062}
+.controls .close:hover:enabled{background:#d82e42;color:white}
+.drag{cursor:grab;touch-action:none}
+.drag:active{cursor:grabbing}
+#workspace{--rail:186px;--bar:55px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:var(--bar) minmax(0,1fr);background:linear-gradient(to right,#f7f9fd var(--rail),white var(--rail))}
+#workspace header{grid-column:1/-1;display:grid;grid-template-columns:var(--rail) minmax(0,1fr) auto;gap:0;padding:0 6px 0 0;height:var(--bar)}
+.brand{align-self:stretch;padding-left:18px;border-right:1px solid var(--line);font-size:14px}
+#viewTitle{margin-left:21px;font-size:17px;font-weight:600;letter-spacing:-.3px}
+#side{border-right:1px solid var(--line);min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0}
+#appList{overflow-y:auto;min-height:0;flex:1;padding:0 10px 8px}
+#appList .caption{color:#6a758b;font-size:12px;font-weight:500;padding:10px 10px 9px}
+#side button{width:100%;text-align:left;justify-content:flex-start;gap:10px;padding:0 10px;font-size:13px;font-weight:500;color:#414d62;min-height:40px;position:relative}
+#appList button{margin:2px 0}
+#side .app-item .ps{width:23px;height:23px;font-size:14px;border-radius:6px}
+#appList .sel,#appList .sel:hover{background:#e3ebff;color:#1b4bd4;font-weight:600}
+#appList .sel:before{content:"";position:absolute;left:0;height:18px;border-radius:0 2px 2px 0;width:3px;background:#305cf1}
+#side #settingsLink[aria-current="page"]{background:transparent;color:var(--brand)}
+#side .sideicon{width:23px;display:grid;place-items:center;flex:none}
+.sidefoot{height:46px;flex:none;padding:4px 10px;border-top:1px solid var(--line)}
+#side #settingsLink{min-height:37px}
+
+.ps.other{font-size:12px;letter-spacing:0;background:#e5ebf7;color:#425570}
+.appTitle{font-weight:600;font-size:16px;overflow-wrap:anywhere;color:var(--ink)}
+.firstLib{margin:55px 16px;text-align:center;overflow-wrap:anywhere}
+.firstLib p{font-size:13px;color:var(--sub);margin:7px 0 16px}
+#appList button .trunc{min-width:0}
+.miniName{display:none}
+.selectbox select{position:absolute;inset:0;opacity:0;width:100%}
+.selectbox:focus-within{outline:2px solid var(--brand)}
+#library{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.toolbar{padding:7px 21px 15px;gap:10px}
+.search,.field{border:1px solid #dce1eb;background:white;border-radius:8px;box-shadow:0 1px 2px #0b1f4705;padding:8px 10px;color:var(--sub);font-size:13px}
+.toolbar .btn,.search{height:36px}
+.search{gap:7px;background:#fafbfd}
+.search input,.field input{color:var(--ink);width:100%}
+.search:focus-within,.field:focus,.composer:focus-within{border-color:#819efa;box-shadow:0 0 0 3px #3060f011}
+.selectbox{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;max-width:31%;min-width:100px;cursor:pointer;color:#414c60;white-space:nowrap}
+.selectbox:hover{background:#f7f9fe}
+.selectbox .trunc{min-width:0}
+#results{flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 14px 7px 20px}
+*{scrollbar-width:thin;scrollbar-color:#d7dce6 transparent}
+.cols{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr) 82px 45px 33px;column-gap:10px;align-items:center;padding:0 6px}
+.headings{font-size:12px;color:var(--sub);padding:0 20px 0 26px;overflow:hidden;scrollbar-gutter:stable;height:33px;background:#f8f9fc;border-block:1px solid #edf0f5}
+.headings .enableHeading{text-align:center}
+.commandType{color:#59677c;font-size:12px;font-weight:500;white-space:nowrap}
+.commandType[data-type="快捷键"]{color:#335eca}
+#customMode .optional{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
+.headings>span:first-child{padding-left:23px}
+.grouphead{height:39px;display:flex;align-items:center;gap:6px}
+.fold{font-weight:600;font-size:14px;color:#273248;padding:4px;min-width:0;gap:8px}
+.fold svg{color:#546582}
+.fold .trunc{min-width:0}
+.fold small{font-weight:500;color:#66728a;padding:0 6px;border-radius:6px;background:#eef1f6;font-size:11px;font-variant-numeric:tabular-nums}
+.grouphead .icon{height:23px;width:24px;color:#828da1}
+.grouphead:after{content:"";height:1px;background:#eef1f6;flex:1;margin-left:4px}
+.groupblock{padding-top:4px}
+.entry{min-height:47px;position:relative}
+.entry:before{content:"";position:absolute;top:0;left:11px;width:12px;bottom:0;border-left:1px solid #dbe1ec;pointer-events:none}
+.entry:last-child:before{bottom:50%}
+.entry:after{content:"";position:absolute;left:11px;top:50%;width:11px;height:1px;background:#dbe1ec;pointer-events:none}
+.cmd{justify-content:flex-start;gap:10px;min-width:0;padding:6px 0;margin-left:24px;text-align:left}
+.cmd .trunc{min-width:0}
+.cmd:hover:enabled{background:none;color:var(--blue)}
+.cmd:disabled{cursor:default}
+.words{min-width:0;display:flex;align-items:center;padding:7px 0}
+.word,.addword{max-width:100%;font-size:13px;border-radius:6px;height:27px;padding:0 9px;color:#485469;background:#f2f4f8}
+.word{display:block;overflow:hidden;text-overflow:ellipsis}
+.addword{color:#6b7892;background:transparent;border:1px dashed #c8d0de;width:26px;padding:0}
+.word:hover:enabled,.addword:hover:enabled{color:var(--blue);background:#e2ebff}
+.switch{font-size:13px;color:var(--sub);gap:8px;height:30px}
+.switch:before{content:"";width:30px;height:17px;border-radius:10px;background:radial-gradient(circle at 8.5px 8.5px,white 5.7px,transparent 6.6px),#bfc6d3}
+.switch[aria-checked=true]:before{background:radial-gradient(circle at 21.5px 8.5px,white 5.7px,transparent 6.6px),var(--brand)}
+.switch:hover:enabled{background:none}
+.morecmd{font-weight:700;letter-spacing:1px;font-size:13px;color:#667189}
+.libraryfoot{justify-content:flex-start;padding:0 17px;min-height:46px;border-top:1px solid var(--line);background:#fafbfd;gap:12px}
+.libraryfoot .muted{color:var(--sub)}
+.morecmd[aria-expanded=true]{background:#e1eaff;color:var(--blue)}
+.actionMenu{position:fixed;min-width:152px;padding:5px;background:white;border:1px solid #dae0ea;box-shadow:0 3px 7px #1b2e580c,0 14px 35px -9px #1b2e5838;border-radius:11px}
+.actionMenu button{width:100%;height:33px;display:flex;justify-content:flex-start;padding:0 12px;font-size:13px;border-radius:6px}
+.actionMenu button:is(:hover,:focus-visible){outline:none;background:#ebf1ff;color:var(--blue)}
+.actionMenu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.actionMenu [data-action=delete]{color:#bf3341}
+.actionMenu [data-action=delete]:is(:focus-visible,:hover){color:#b4202e;background:#fff0f1}
+.destructive,.destructive:hover:enabled{color:white;background:#c62e41;border-color:#b32438}
+#testResult{display:grid;gap:8px;overflow-wrap:anywhere}
+#testResult:empty{display:none}
+.pass{color:#147351;font-size:13px;font-weight:600}
+#editor{grid-template-columns:minmax(0,1fr)}
+dialog{position:fixed;inset:auto;margin:0;max-width:none;max-height:calc(100dvh - 24px);width:min(374px,92vw);background:white;color:var(--ink);padding:0;border:1px solid #d9dfeb;border-radius:15px;box-shadow:0 24px 80px #14294d33}
+dialog::backdrop{background:transparent}
+body:has(dialog[open]) #workspace::after{content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;background:#1c2b4629;z-index:10}
+#editor{padding:20px;display:grid;gap:13px}
+#editor h3{font-size:17px}
+#editor label,#editor p{color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+#editor .field{display:block;width:100%;margin-top:7px;outline:none;font-size:14px;color:var(--ink)}
+#editor .danger,#warning{color:#ba3546}
+#warning{font-size:13px}
+#warning:empty{display:none}
+#editor footer{margin-top:5px}
+.empty{padding:26px 8px;text-align:center;color:var(--sub);font-size:13px;line-height:2}
+.step{padding:10px 13px;background:#f6f8fc;border-radius:8px;gap:11px;font-size:13px}
+.page{padding:22px 30px;flex:1;overflow:auto}
+.page .formrow:first-child{border-top:none;padding-top:0}
+.formrow{padding:16px 0;border-top:1px solid var(--line);gap:20px}
+.formrow p{font-size:13px;color:var(--sub);margin-top:4px}
+.page .field{height:36px;width:100%;display:flex;align-items:center;margin:6px 0 12px;color:var(--ink)}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-top:14px}
+.formgrid label{font-size:13px;color:#4f5970;min-width:0}
+.full{grid-column:1/-1}
+#customMode{overflow:auto;min-height:0;padding:19px 21px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#customMode label,.keylabel{display:block;font-size:13px;font-weight:550;margin-bottom:7px;color:#374357}
+#customMode .field{width:100%;font-size:14px;min-height:39px;color:var(--ink)}
+#customMode .field:focus,#shortcutKey:focus-visible{outline:0;border-color:#85a4ff;box-shadow:0 0 0 3px #3060f010}
+#customMode #shortcutKey{background:#f9fafe;border:1px solid #dce1eb;border-radius:9px;min-height:58px;justify-content:space-between;padding:9px 12px;color:var(--sub);gap:8px;white-space:normal;font-size:13px}
+#customMode #shortcutKey:focus{background:#f3f7ff;border-color:#85a4ff;box-shadow:0 0 0 3px #3060f010;color:var(--blue)}
+#shortcutKey .keys,.step .keys{flex-wrap:wrap;gap:6px}
+#shortcutKey kbd,.step kbd{border-radius:6px;min-height:27px;min-width:28px;padding:3px 8px;border-bottom-width:2px;color:#273a59;font-weight:600}
+#shortcutKey .ghostKeys kbd{color:#8390a6;font-weight:400}
+#shortcutKey .retype{font-size:12px;flex:none;color:var(--sub)}
+#customMode footer{margin-top:2px;padding-top:15px;border-top:1px solid var(--line);justify-content:flex-end}
+#customError{font-size:13px;color:#b02f44;overflow-wrap:anywhere}
+#customError:empty{display:none}
+.boundName{display:flex;flex-direction:column;gap:1px;min-width:0}
+.boundName small{font-size:11px;letter-spacing:.2px;line-height:1.3;color:#65728a}
+@media(max-width:520px){#customMode{padding:14px;gap:13px}#shortcutKey .ghostKeys{display:none}}
+#shortcutDialog{position:fixed;inset:auto;margin:0;width:min(470px,calc(100vw - 26px));max-width:none;max-height:calc(100dvh - 24px);border-radius:16px;overflow:hidden}
+#shortcutDialog[open]{display:flex;flex-direction:column}
+.chathead{padding:15px 17px 13px 21px;flex:none}
+.chathead h3{font-size:16px;white-space:nowrap}
+.chathead>svg{color:var(--brand)}
+.chathead small{margin-left:auto;min-width:0}
+#desk{display:flex;min-width:0;min-height:0;container:desk / inline-size}
+#main{flex:1;display:flex;min-width:0;min-height:0;container:content / inline-size}
+#conversation{width:clamp(300px,47%,392px);min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line);background:#fafbfe}
+#conversation .chathead{padding:5px 12px 13px 16px;gap:9px;border-bottom:1px solid var(--line);background:#fff}
+#conversation .chathead h3{font-size:15px}
+#conversation .chathead small{display:block;color:var(--sub);margin:1px 0 0}
+.chatAvatar{display:grid;place-items:center;background:#eaf0ff;border:1px solid #dae5ff;border-radius:10px;height:34px;width:34px;color:var(--blue);flex:none}
+#messages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 14px 8px;font-size:13px}
+#messages .reply,#messages .intro{width:fit-content;max-width:95%;padding:10px 12px;background:white;box-shadow:0 1px 2px #18244205;border:1px solid var(--line);border-radius:3px 12px 12px;color:#34435b;line-height:1.7;overflow-wrap:anywhere;margin:0 0 12px}
+.bubble{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;border-radius:12px 12px 3px 12px;padding:9px 12px;background:#e4edff;color:#1f438a;margin:12px 0 12px auto;max-width:88%;width:fit-content}
+.suggestion{font-size:13px;color:var(--blue);border:1px solid #d8e3fc;background:#fff;padding:7px 11px;margin:4px 0 4px auto;white-space:normal;text-align:left;display:flex;justify-content:space-between;gap:10px;width:fit-content;max-width:100%;border-radius:10px}
+.suggestion svg{color:#7790c1}
+.suggestion:hover:enabled{color:var(--blue);background:var(--tint);border-color:#c8d8fe}
+@container desk (max-width:595px){
+ #desk:has(#conversation:not([hidden])) #main{display:none}
+ #conversation{width:100%;border-left:none}
+ #conversation .chathead{padding-inline:11px}
+}
+#gen[aria-expanded=true]{background:#204ed1}
+#gen[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#genMenu{min-width:196px}
+#genMenu button{min-height:53px;gap:10px;justify-content:flex-start;text-align:left}
+#genMenu button svg{color:#48618e}
+#genMenu b,#genMenu small{display:block}
+#genMenu small{margin-top:1px;font-size:12px}
+#genMenu button:is(:hover,:focus-visible) svg{color:var(--blue)}
+#conversation .previewCmd{background:#fff}
+#conversation .composer{margin:9px 13px 14px;background:#fff;padding:10px 10px 9px}
+#conversation .composer textarea{font-size:13px}
+#conversation .composer small{font-size:11px}
+.previewCmd{padding:13px;background:#f6f8fc;border:1px solid #e5eaf3;border-radius:10px;margin-top:12px;display:grid;gap:10px}
+.previewCmd .pair{font-size:13px;display:grid;grid-template-columns:56px minmax(0,1fr);align-items:baseline;overflow-wrap:anywhere}
+.previewCmd .spread{flex-wrap:wrap}
+.previewCmd .spread small{overflow-wrap:anywhere;min-width:0;flex:1}
+#chatError{color:#ae3541;font-size:13px;overflow-wrap:anywhere}
+#chatError:empty{display:none}
+.composer{margin:5px 20px 19px;flex:none;border-radius:12px;border:1px solid #cfd7e7;padding:10px 11px}
+textarea{resize:none;width:100%;height:43px}
+.composer .primary{width:30px;height:30px}
+@media(max-width:520px){#messages{padding:13px 14px}.composer{margin:5px 14px 14px}.chathead{padding:11px 12px 11px 15px}.chathead h3{font-size:15px}}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);border-radius:10px;background:#202b41;padding:10px 18px;color:white;box-shadow:0 5px 25px #21365630;font-size:13px;z-index:500;max-width:90%;pointer-events:none;width:max-content}
+#dock{position:fixed;bottom:14px;left:14px;z-index:300}
+#dock .btn{box-shadow:0 4px 15px #26365317}
+.stage.single{grid-template-columns:minmax(0,960px);justify-content:center}
+.stage.single #palette{width:min(100%,500px);justify-self:center}
+#workspace.max{position:fixed;inset:10px;z-index:100;height:auto;transform:none!important}
+#workspace.max .page{max-width:900px;margin:auto;width:100%}
+@media(max-width:1160px){.stage{grid-template-columns:minmax(0,940px);justify-content:center;gap:36px;padding:40px 0}#palette{width:min(100%,490px);justify-self:center}.drag{cursor:auto;touch-action:auto}}
+@media(min-width:1161px) and (max-width:1320px),(max-width:880px){#workspace{--rail:172px}#appList{padding-inline:7px}#side button{gap:7px;padding:0 8px}}
+@media(max-width:750px){
+.stage{width:96%}
+#workspace{--rail:76px}
+.brand{justify-content:center;padding-left:0}.brand b{display:none}
+#appList .caption{text-align:center;padding:8px 0}
+#appList{padding-inline:5px}
+#side button{flex-direction:column;justify-content:center;padding:7px 2px;gap:4px;font-size:11px}
+#side button .trunc{display:none}.miniName{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appList .sel:before{height:22px}
+.sidefoot{padding:3px;height:56px}
+#side #settingsLink{gap:2px;min-height:46px}
+#viewTitle{margin-left:14px}
+}
+@media(max-width:580px){
+.stage{padding:18px 0 60px;gap:23px;width:95%}#workspace{height:720px;--bar:49px;--rail:66px}
+.controls button{width:34px}.controls .resize{display:none}
+#palette .inputRow{padding:12px;gap:8px}#palette footer{padding:0 8px;gap:4px}
+}
+@media(max-width:370px){.keys{gap:2px}}
+@container content (max-width:665px){
+.search kbd{display:none}.page{padding:18px}.formgrid{grid-template-columns:1fr}
+.toolbar{padding:10px 14px 13px;gap:7px}.toolbar .btn{padding:0 9px}
+#results{padding:0 10px 8px}.headings{padding:0 16px}
+.cols{grid-template-columns:minmax(0,33%) minmax(0,1fr) 62px 37px 27px;column-gap:6px}.cmd{gap:6px}
+.words{gap:4px}.word{padding:0 6px;font-size:12px}
+}
+@container content (max-width:525px){
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 10px 11px}
+.selectbox{max-width:none}.search{grid-column:1/-1}
+.toolbar .btn{padding:0 5px;gap:5px;font-size:12px}
+.cols{grid-template-columns:minmax(0,1fr) 55px 35px 28px}.words{grid-row:2;grid-column:1/-1;padding:0 0 8px;margin-left:24px}
+.headings>span:nth-child(2){display:none}.entry{padding-top:4px}.entry:after{top:20px}.entry:last-child:before{bottom:auto;height:20px}
+.libraryfoot{gap:4px;padding:0 9px}.word{font-size:12px}
+.formrow{flex-wrap:wrap;gap:9px}.page{padding:12px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<main class="stage" id="stage">
+<section id="palette" class="win" aria-label="悬浮指令框">
+<div class="inputRow row drag"><span id="mark"></span><input class="grow" id="query" placeholder="输入指令…" value="切换铅笔" autocomplete="off" aria-label="输入指令" maxlength="100"><button id="go" class="btn primary" title="按 Enter 执行"></button></div>
+<footer class="drag">
+<div id="match"></div>
+<button id="more" aria-controls="history" aria-expanded="true">最近执行</button>
+<span class="sep" aria-hidden="true"></span>
+<button aria-label="打开设置" title="打开设置" class="icon" id="config"></button>
+</footer>
+<div id="history" class="history" role="region" aria-label="最近执行记录" hidden></div>
+</section>
+<section class="win" id="workspace" aria-label="设置窗口"><header class="drag"><div class="brand row"><span id="logo"></span><b>自然语言指令</b></div><div id="viewTitle"></div><div class="row controls"></div></header><nav id="side" aria-label="应用与设置"><div id="appList"></div><div class="sidefoot"><button id="settingsLink"></button></div></nav><div id="desk"><div id="main"></div><aside id="conversation" aria-labelledby="conversationTitle" hidden></aside></div></section>
+</main>
+<div id="genMenu" class="actionMenu" role="menu" aria-label="生成指令" hidden>
+<button role="menuitem" data-action="shortcut"><span id="keyGlyph"></span><span><b>快捷键</b><small>绑定按键或组合键</small></span></button>
+<button role="menuitem" data-action="custom"><span id="chatGlyph"></span><span><b>自定义</b><small>通过对话生成指令</small></span></button>
+</div>
+<div class="actionMenu" id="cmdMenu" role="menu" aria-label="指令操作" hidden>
+<button role="menuitem" data-action="test">测试指令</button>
+<button role="menuitem" data-action="edit" hidden>编辑快捷键指令</button>
+<button role="menuitem" data-action="rename">重命名</button>
+<button role="menuitem" data-action="move">移动至</button>
+<hr>
+<button role="menuitem" data-action="delete">删除</button>
+</div>
+<dialog id="shortcutDialog" aria-labelledby="shortcutTitle"></dialog>
+<dialog id="editDialog" aria-labelledby="editorTitle"></dialog><div id="dock" class="row"></div><div id="toast" hidden role="status"></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const paths={
+keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M6 9h.15m3.85 0h.15m3.85 0h.15m3.85 0h.15M6 12h.15m3.85 0h.15m3.85 0h.15m3.85 0h.15M8 15.5h8',
+chat:'M6 18l-3 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6ZM7 9h10M7 13h6',
+folder:'M3 5h7l2 2h9v12H3z',
+expand:'M7 8l5-5 5 5M7 16l5 5 5-5',
+collapse:'M7 3l5 5 5-5M7 21l5-5 5 5',
+pencil:'M15 5l4 4M4 15L16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM4 15l5 5',
+brush:'M9 13C12 8 18 2 21 3c1 3-5 10-10 12M10 14c-3-3-6 0-6 3 0 2-1 3-2 3 8 2 12-2 8-6Z',
+erase:'M12 20H7l-5-5L14 3q1-1 2 0l5 5q1 1 0 2L11 20H22M7 10l8 7',
+move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
+layer:'M12 3l10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
+plusbox:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M12 8v8m-4-4h8',
+copy:'M9 8h10q2 0 2 2v9q0 2-2 2H9q-2 0-2-2v-9q0-2 2-2M3 15V5q0-2 2-2h10',
+mask:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+opacity:'M12 2Q4 11 5 15a7 7 0 0 0 14 0q1-4-7-13M9 15q0 2 2 2',
+undo:'M9 5l-6 6 6 6M3 11h11q7 0 7 8',
+reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+app:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+lib:'M4 4v16M9 4v16M13 5l4-1 4 15-4 1z',
+gear:'M9 4l1-2h4l1 2 2 1 2.5-.2 2 3.5L20 11v2l1.5 2.7-2 3.5L17 19l-2 1-1 2h-4l-1-2-2-1-2.5.2-2-3.5L4 13v-2L2.5 8.3l2-3.5L7 5zM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0',
+search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5',
+down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',left:'M15 6l-6 6 6 6',enter:'M20 5v8H4m5-5-5 5 5 5',
+arrow:'M4 12h16m-6-6 6 6-6 6',up:'M12 20V4m-6 6 6-6 6 6',
+plus:'M12 5v14M5 12h14',check:'M4 12l5 5L20 6',x:'M5 5l14 14M19 5L5 19',min:'M4 12h16',max:'M5 5h14v14H5Z',
+spark:'M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9M19 2v6m-3-3h6',
+send:'M4 4l17 8-17 8 3-8zM7 12h14',
+eye:'M2 12Q12-4 22 12 12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+box:'M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M12 3h.1M12 21h.1M3 12h.1M21 12h.1',
+zoom:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5M7 10.5h7M10.5 7v7',
+cursor:'M4 3l16 9-7 1-3 7z',history:'M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v6l4 2'
+};
+function ic(n,s=18){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>'}
+function mark(s){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 8l8 8-8 8" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 6L14 26" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round"/><circle cx="25" cy="24" r="3" fill="#305cf1"/></svg>'}
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const keys=s=>'<span class="keys">'+s.split('+').map(k=>'<kbd>'+esc(k)+'</kbd>').join('')+'</span>';
+function icon(id,n,title,s=17){return '<button class="icon" id="'+id+'" title="'+title+'" aria-label="'+title+'">'+ic(n,s)+'</button>'}
+function bind(id,fn){if($(id))$(id).onclick=fn}
+let timer;
+function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2700)}
+const catalog=[
+['pencil','铅笔工具','工具','切换铅笔','选择工具','pencil'],
+['brush','画笔工具','工具','切换画笔','选择工具','brush'],
+['erase','橡皮擦工具','工具','切换橡皮擦','选择工具','eraser'],
+['move','移动工具','工具','切换移动工具','选择工具','move'],
+['plusbox','新建图层','图层','新建空白图层','新建','layer'],
+['copy','复制图层','图层','复制当前图层','复制','duplicate'],
+['mask','添加图层蒙版','图层','添加蒙版','显示全部','mask'],
+['opacity','调整图层不透明度','图层','不透明度设为 50%','不透明度 · 50%','opacity'],
+['layer','合并可见图层','图层','合并所有可见图层','合并可见图层','merge'],
+['box','取消选择','选区','取消选区','取消选择','deselect'],
+['zoom','实际像素','视图','缩放到 100%','缩放 · 100%','zoom'],
+['undo','撤销','编辑','撤销上一步','撤销','undo']
+].map(([icon,name,cat,words,op,id])=>({icon,name,cat,words:[words],op,id}));
+const builtins=['Photoshop 2026','Photoshop 2025'];
+const initialHistory=[['copy','复制当前图层',2],['opacity','不透明度设为 50%',6],['mask','添加图层蒙版',12],['plusbox','新建空白图层',15],['zoom','缩放到 100%',20]].map(([icon,text,min])=>({icon,text,time:Date.now()-min*6e4}));
+let state={app:0,hot:'Ctrl+Alt+K',sets:[{lib:structuredClone(catalog),hist:initialHistory},{lib:structuredClone(catalog.slice(0,7)),hist:[]}],api:{kind:'OpenAI 兼容',url:'https://api.openai.com/v1',model:'gpt-4.1-mini'}};
+const storage='cn.natural.ps.prototype.v3';
+try{
+ const saved=localStorage.getItem(storage)??localStorage.getItem('cn.natural.ps.prototype.v2');
+ state=JSON.parse(saved)||state;
+}catch{}
+for(const set of state.sets)for(const c of set.lib)c.words=(c.words||[]).slice(0,1);
+const apps=state.sets.map((set,i)=>set.name??builtins[i]);
+const customApp=()=>state.app>=builtins.length&&!/^(Adobe\s+)?Photoshop\b/i.test(apps[state.app]);
+const save=()=>{try{localStorage.setItem(storage,JSON.stringify(state))}catch{}};
+const lib=()=>state.sets[state.app].lib, historyList=()=>state.sets[state.app].hist;
+const ps=()=>'<span class="ps">Ps</span>';
+let tab=1,filter='',historyIndex=-1,recording=false,answer=null,chatLog=[],testKey='',z=2;
+
+function norm(s){return s.toLowerCase().replace(/[\s，。！？、,!?]/g,'')}
+const isMulti=c=>Array.isArray(c?.steps)&&c.steps.length>1;
+const isSequence=s=>/然后|之后|接着|随后|同时|再|以及|并且|(?<!合)并|接下来|追加|加上|顺便|依次|先.+后|[;；、\n]|[，,。](?!\s*(?:半径|数值|参数|设为|调整为|\d))\s*\S|(?:和|及|与)\S*(?:图层|蒙版|画笔|工具|模糊|复制|保存|去色|反相)|\b(?:then|and)\b/i.test(s);
+function lookup(s){
+ const q=norm(s);if(!q)return;
+ const exact=lib().find(c=>[c.name,...c.words].some(t=>norm(t)===q));
+ if(exact)return exact;
+ if(isSequence(s))return;
+ if(/(不透明度|透明度)/.test(q)&&/\d+/.test(q)){
+ const m=q.match(/(\d+)%?/),op=lib().find(c=>c.id==='opacity');
+ if(op&&Number(m[1])<=100&&/^(?:请帮我|帮我|请)?(?:把|将)?(?:当前|选中)?(?:图层)?(?:的)?(?:调整|设置|修改)?不?透明度(?:调整|设置|设|调|改)?(?:到|为|成)?\d+[%％]?$/.test(q))return {...op,op:'不透明度 · '+m[1]+'%',name:'图层不透明度 '+m[1]+'%'};return;
+ }
+ const clean=q.replace(/^(请帮我|帮我|请|我要|我想|给我)+/,'').replace(/工具$|吧$/,'');
+ return lib().find(c=>[c.name,...c.words].some(t=>norm(t).replace(/工具$/,'')===clean));
+}
+let expanded=state.historyOpen!==false;
+$('more').innerHTML='最近执行'+ic('down',14);
+function renderPalette(){
+ $('config').innerHTML=ic('gear',17);
+ updateMatch();renderHist();
+}
+function updateMatch(){
+ const raw=$('query').value.trim(),c=lookup(raw),ok=c&&!c.off&&!isMulti(c);
+ $('go').innerHTML=(!raw||ok?'执行':c?'查看':'生成')+ic('enter',15);
+ $('go').disabled=!raw;
+ const caption=isMulti(c)?'暂不支持多步骤指令':c?(c.off?'已停用 · ':'已匹配 · ')+c.name:'未匹配，前往生成';
+ $('match').innerHTML=raw?'<button class="matchbox'+(c?.off?' muted':'')+'" id="openMatch" title="'+esc(caption)+'">'+(ok?ic('check',15):c?'':ic('spark',14))+'<span class="trunc">'+esc(caption)+'</span></button>':'';
+ bind('openMatch',()=>{if(c)reveal(c);else startChat(raw)});
+}
+function ago(ms){let m=Math.max(0,Math.floor((Date.now()-ms)/60000));return m<1?'刚刚':m<60?m+' 分钟前':m<1440?Math.floor(m/60)+' 小时前':Math.floor(m/1440)+' 天前'}
+function renderHist(){
+ const list=historyList();
+ $('more').setAttribute('aria-expanded',String(expanded));
+ $('more').title=expanded?'收起最近执行':'展开最近执行';
+ $('history').hidden=!expanded;
+ if(!expanded){$('history').replaceChildren();return}
+ $('history').innerHTML=list.slice(0,20).map((r,i)=>'<button class="hist '+(historyIndex===i?'active':'')+'" data-i="'+i+'"><span class="grow trunc">'+esc(r.text)+'</span><small>'+(i===historyIndex?'按 Enter 执行':ago(r.time))+'</small></button>').join('')||'<div class="empty">还没有执行记录</div>';
+ $('history').querySelectorAll('button').forEach(b=>b.onclick=()=>recall(+b.dataset.i));
+}
+function recall(i){const entry=historyList()[i];if(!entry)return;historyIndex=i;$('query').value=entry.text;$('query').focus();renderHist();updateMatch();$('history').children[i]?.scrollIntoView({block:'nearest'})}
+function run(){
+ const raw=$('query').value.trim();if(!raw)return;
+ const c=lookup(raw);
+ if(!c)return startChat(raw);
+ if(isMulti(c)){toast('暂不支持多步骤指令，请单独生成一个操作');return}
+ if(c.off){reveal(c);toast('该指令已停用，请先启用');return}
+ let list=historyList().filter(e=>e.text!==raw);
+ list.unshift({icon:c.icon,text:raw,time:Date.now()});state.sets[state.app].hist=list.slice(0,20);historyIndex=-1;
+ save();renderHist();$('query').focus();$('query').select();toast(c.shortcut?'模拟发送快捷键 · '+c.shortcut:'模拟执行成功 · '+c.name);
+}
+$('query').oninput=()=>{historyIndex=-1;updateMatch();renderHist()};
+$('query').onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter')run();
+ if(expanded&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const n=Math.min(historyList().length,20);if(n)recall(historyIndex===-1?(e.key==='ArrowDown'?0:n-1):(historyIndex+(e.key==='ArrowDown'?1:-1)+n)%n)}};
+bind('go',run);bind('more',()=>{
+ expanded=!expanded;state.historyOpen=expanded;historyIndex=-1;save();renderHist();
+ if(expanded){
+  $('history').scrollTop=0;
+  const win=$('palette'),r=win.getBoundingClientRect();
+  if(innerWidth>1160&&r.bottom>innerHeight&&win.style.transform){
+   const m=new DOMMatrix(win.style.transform);
+   win.style.transform='translate('+m.e+'px,'+(m.f-Math.min(r.top,r.bottom-innerHeight+8))+'px)';
+  }
+ }
+});
+bind('config',()=>showTab(2));
+$('mark').innerHTML=mark(23);$('logo').innerHTML=mark(23);
+document.querySelector('.controls').innerHTML=icon('min','min','最小化',15)+icon('max','max','最大化或还原',14)+icon('close','x','关闭设置窗口',15);
+$('max').classList.add('resize');$('close').classList.add('close');
+function layout(){
+ $('stage').classList.toggle('single',$('palette').hidden||$('workspace').hidden);
+ $('dock').innerHTML=($('palette').hidden?'<button class="btn" id="restoreP">'+mark(18)+'唤起指令框 '+keys(state.hot)+'</button>':'')+($('workspace').hidden?'<button class="btn" id="restoreW">'+ic('lib')+'自然语言指令</button>':'');
+ bind('restoreP',()=>openPalette());bind('restoreW',()=>showTab(tab));
+ for(let w of document.querySelectorAll('.win'))w.style.transform='';
+}
+function openPalette(s){$('palette').hidden=false;$('workspace').classList.remove('max');layout();$('palette').style.zIndex=++z;if(s!==undefined){$('query').value=s;historyIndex=-1;renderPalette()}$('query').focus();$('query').select()}
+function closeWin(){recording=false;$('workspace').hidden=true;$('workspace').classList.remove('max');layout()}
+bind('close',closeWin);bind('min',closeWin);bind('max',()=>{$('workspace').classList.toggle('max');$('workspace').style.zIndex=++z});
+const groupState=()=>state.sets[state.app];
+for(const set of state.sets){
+ set.groups=[...new Set([...(set.groups||[]),...set.lib.map(c=>c.cat)])];
+ set.folded=set.folded||[];
+}
+let activeGroup='';
+function commandType(c){return c.shortcut?'快捷键':'API'}
+function badge(i){
+ const name=apps[i];
+ if(/^(Adobe\s+)?Photoshop\b/i.test(name))return ps();
+ const initials=Array.from(name.replace(/\s+/g,'')).slice(0,2).join('');
+ return '<span class="ps other" aria-hidden="true">'+esc(initials)+'</span>';
+}
+function renderSidebar(){
+ const box=$('appList'),top=box.scrollTop;
+ $('viewTitle').textContent=tab===1?'指令库':'设置';
+ box.innerHTML='<div class="caption">应用</div>'+apps.map((a,i)=>{
+  const selected=tab===1&&i===state.app;
+  const short=a.match(/^(?:Adobe\s+)?Photoshop\s+(\d{4})$/i)?.[1]||a;
+  return '<button class="app-item '+(selected?'sel':'')+'" data-app="'+i+'" title="'+esc(a)+'" aria-label="'+esc(a)+'" '+(selected?'aria-current="page"':'')+'>'+badge(i)+'<span class="trunc">'+esc(a)+'</span><span class="miniName">'+esc(short)+'</span></button>';
+ }).join('');
+ box.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>chooseApp(+b.dataset.app));
+ const settingsButton=$('settingsLink');
+ settingsButton.innerHTML='<span class="sideicon">'+ic('gear',17)+'</span>设置';
+ settingsButton.setAttribute('aria-current',tab===2?'page':'false');
+ bind('settingsLink',()=>{if(tab!==2)showTab(2)});
+ box.scrollTop=top;
+ const active=box.querySelector('.sel');
+ if(active){
+  const r=active.getBoundingClientRect(),p=box.getBoundingClientRect();
+  if(r.bottom>p.bottom)box.scrollTop+=r.bottom-p.bottom+6;
+  if(r.top<p.top)box.scrollTop-=p.top-r.top+6;
+ }
+}
+function showTab(n){
+ closeChat();dismissMenu();recording=false;tab=n;filter='';
+ if($('workspace').hidden){$('workspace').hidden=false;layout()}
+ $('workspace').style.zIndex=++z;
+ renderSidebar();
+ if(tab===1)library();else settings();
+}
+const drafts=new Map();
+function chooseApp(i){
+ if(i!==state.app){
+  drafts.set(state.app,$('query').value);
+  state.app=i;
+  $('query').value=drafts.get(i)??(lib()[0]?.words[0]||lib()[0]?.name||'');
+ }
+ historyIndex=-1;activeGroup='';filter='';save();renderPalette();
+ if(!$('workspace').hidden)showTab(1);else tab=1;
+}
+function reveal(c){
+ activeGroup='';filter='';
+ groupState().folded=groupState().folded.filter(g=>g!==c.cat);save();showTab(1);
+ const row=[...$('results').querySelectorAll('.entry')].find(el=>el.dataset.id===c.id);
+ row?.scrollIntoView({block:'nearest'});
+}
+function library(){
+ $('main').innerHTML='<section id="library"><div class="toolbar row"><label class="search row grow">'+ic('search',17)+'<input id="filter" class="grow" placeholder="搜索指令或触发语" type="search" aria-label="搜索指令或触发语"><kbd>Ctrl F</kbd></label><label class="btn selectbox" id="groupPicker"></label><button id="gen" class="btn primary">'+ic('plus',16)+'生成指令'+ic('down',14)+'</button></div>'+
+ '<div class="cols headings"><span>指令</span><span>触发语</span><span>类型</span><span class="enableHeading">启用</span></div><div id="results"></div>'+
+ '<footer class="libraryfoot"><button id="newGroup" class="link">'+ic('plus',16)+'新建分组</button><span class="sep"></span><button id="foldAll" class="link muted"></button></footer></section>';
+ $('filter').value=filter;
+ $('filter').oninput=e=>{filter=e.target.value;$('results').scrollTop=0;listCommands()};
+ generationButton('gen');bind('newGroup',()=>groupForm());
+ listCommands();
+}
+function groupOptions(sel){return groupState().groups.map(g=>'<option '+(g===sel?'selected':'')+' value="'+esc(g)+'">'+esc(g)+'</option>').join('')}
+function commandRow({c,i}){
+ const name=esc(c.name),locked=isMulti(c);
+ return '<div class="cols entry" data-id="'+c.id+'" data-i="'+i+'">'+
+ '<button class="cmd" title="填入指令框 · '+name+'" '+(locked||c.off?'disabled':'')+'>'+(c.shortcut?'<span class="boundName"><span class="trunc">'+name+'</span><small class="trunc">'+esc(c.shortcut.split('+').join(' + '))+'</small></span>':'<span class="trunc">'+name+'</span>')+'</button>'+
+ '<div class="words">'+(c.words.length?'<button class="word" data-word="0" title="编辑触发语 · '+esc(c.words[0])+'">'+esc(c.words[0])+'</button>':'<button class="addword" aria-label="为'+name+'添加触发语" title="添加触发语">'+ic('plus',15)+'</button>')+'</div>'+
+ '<span class="commandType" data-type="'+commandType(c)+'">'+commandType(c)+'</span>'+
+ '<button class="switch" role="switch" aria-label="启用'+name+'" aria-checked="'+(!locked&&!c.off)+'" '+(locked?'disabled title="暂不支持多步骤指令"':'')+'></button>'+
+ '<button class="icon morecmd" aria-label="'+name+'的更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="cmdMenu" title="更多操作">•••</button></div>';
+}
+function listCommands(){
+ dismissMenu();
+ const {groups,folded}=groupState(),needle=norm(filter),results=$('results'),pos=results.scrollTop;
+ $('groupPicker').innerHTML=ic('folder',16)+'<span class="trunc">'+esc(activeGroup||'全部分组')+'</span>'+ic('down',14)+'<select id="groupSelect" aria-label="筛选分组"><option value="">全部分组</option>'+groupOptions(activeGroup)+'</select>';
+ $('groupSelect').onchange=e=>{activeGroup=e.target.value;groupState().folded=folded.filter(g=>g!==activeGroup);save();results.scrollTop=0;listCommands()};
+ if(!conversation.hidden&&answer)renderChat();
+ const visible=new Map(groups.filter(g=>!activeGroup||g===activeGroup).map(g=>[g,[]]));
+ for(const [i,c] of lib().entries()){
+  if(!visible.has(c.cat)||![c.name,...c.words,c.cat,c.id,c.shortcut||''].some(t=>norm(t).includes(needle)))continue;
+  visible.get(c.cat).push({c,i});
+ }
+ let html='';
+ for(const [g,rows] of visible){
+  if(needle&&!rows.length){visible.delete(g);continue}
+  const closed=!needle&&folded.includes(g),index=groups.indexOf(g);
+  html+='<section class="groupblock"><div class="grouphead"><button data-fold="'+index+'" class="fold" aria-expanded="'+!closed+'" '+(needle?'disabled':'')+'>'+ic(closed?'right':'down',15)+'<span class="trunc">'+esc(g)+'</span><small>'+rows.length+'</small></button><button class="icon" data-edit="'+index+'" title="管理分组" aria-label="管理分组 '+esc(g)+'">'+ic('pencil',13)+'</button></div>';
+  if(!closed)html+=rows.length?rows.map(commandRow).join(''):'<div class="empty">该分组暂无指令，可通过指令行右侧的 ••• 移入。</div>';
+  html+='</section>';
+ }
+ if(!needle&&!lib().length&&!groups.length)html='<div class="firstLib"><div class="appTitle">'+esc(apps[state.app])+' 的指令库还是空的</div><p>描述你常用的操作，生成第一条指令。</p><button class="btn" id="newFromSearch">'+ic('spark',16)+'生成第一条指令'+ic('down',14)+'</button></div>';
+ results.innerHTML=html||'<div class="empty">未找到匹配的指令<br><button id="newFromSearch" class="link">'+ic('spark',16)+'生成指令'+ic('down',14)+'</button></div>';
+ results.scrollTop=pos;generationButton('newFromSearch');
+ const allClosed=[...visible.keys()].every(g=>folded.includes(g));
+ $('foldAll').hidden=!!needle||!visible.size;$('foldAll').previousElementSibling.hidden=$('foldAll').hidden;
+ $('foldAll').innerHTML=ic(allClosed?'expand':'collapse',15)+(allClosed?'全部展开':'全部折叠');
+ bind('foldAll',()=>{groupState().folded=groups.filter(g=>visible.has(g)?!allClosed:folded.includes(g));save();listCommands()});
+ results.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.edit!==undefined)return groupForm(groups[+b.dataset.edit]);
+  if(b.dataset.fold!==undefined){
+   const g=groups[+b.dataset.fold];groupState().folded=folded.includes(g)?folded.filter(t=>t!==g):[...folded,g];save();listCommands();return;
+  }
+  const row=b.closest('.entry');if(!row)return;
+  const c=lib()[+row.dataset.i];
+  if(b.matches('.word,.addword'))return wordForm(c);
+  if(b.matches('.morecmd'))return openMenu(b,c);
+  if(b.matches('.switch')){
+   c.off=!c.off;save();b.setAttribute('aria-checked',String(!c.off));row.querySelector('.cmd').disabled=!!c.off;updateMatch();return;
+  }
+  if(b.matches('.cmd'))openPalette(c.words[0]||c.name)
+ };
+}
+$('keyGlyph').innerHTML=ic('keyboard',18);
+$('chatGlyph').innerHTML=ic('chat',18);
+const genMenu=$('genMenu'),cmdMenu=$('cmdMenu');
+let menuAnchor=null,menuRect=null,activeMenu=null;
+function dismissMenu(restore=false){
+ if(!menuAnchor)return;
+ const old=menuAnchor;menuAnchor=null;
+ old.setAttribute('aria-expanded','false');
+ activeMenu.hidden=true;activeMenu.onclick=null;activeMenu=null;
+ if(restore&&old.isConnected)old.focus({preventScroll:true});
+}
+function placeMenu(anchor,menu,actions,last=false){
+ if(menuAnchor===anchor){dismissMenu(true);return}
+ dismissMenu();
+ activeMenu=menu;menuAnchor=anchor;
+ anchor.setAttribute('aria-expanded','true');
+ menu.style.zIndex=++z;menu.hidden=false;
+ const r=anchor.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
+ menuRect=r;
+ const area=$('workspace').getBoundingClientRect(),bottom=Math.min(area.bottom,innerHeight)-8;
+ menu.style.left=Math.max(8,area.left+8,Math.min(innerWidth-w-8,area.right-w-8,r.right-w))+'px';
+ const top=r.bottom+h+4>bottom?r.top-h-4:r.bottom+4;
+ menu.style.top=Math.max(8,area.top+8,Math.min(bottom-h,top))+'px';
+ menu.onclick=e=>{
+  const b=e.target.closest('[data-action]');if(!b)return;
+  dismissMenu(true);actions[b.dataset.action]();
+ };
+ const items=menu.querySelectorAll('button:not([hidden])');
+ items[last?items.length-1:0].focus({preventScroll:true});
+}
+function openMenu(anchor,c){
+ cmdMenu.querySelector('[data-action="edit"]').hidden=!c.shortcut;
+ placeMenu(anchor,cmdMenu,{test:()=>testCommand(c),edit:()=>openShortcut('',c),rename:()=>renameCommand(c),move:()=>moveForm(c),delete:()=>deleteCommand(c)});
+}
+function generationButton(id){
+ const button=$(id);if(!button)return;
+ button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls','genMenu');button.setAttribute('aria-expanded','false');
+ const open=last=>placeMenu(button,genMenu,{shortcut:()=>openShortcut(filter),custom:()=>startChat(filter)},last);
+ button.onclick=()=>open(false);
+ button.onkeydown=e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();e.stopPropagation();open(e.key==='ArrowUp')}};
+}
+document.addEventListener('pointerdown',e=>{
+ if(menuAnchor&&!activeMenu.contains(e.target)&&!menuAnchor.contains(e.target))dismissMenu();
+},true);
+document.addEventListener('scroll',()=>{
+ if(!menuAnchor)return;
+ const r=menuAnchor.getBoundingClientRect();
+ if(Math.abs(r.top-menuRect.top)>1||Math.abs(r.left-menuRect.left)>1)dismissMenu();
+},true);
+window.addEventListener('resize',()=>dismissMenu());
+for(const menu of [cmdMenu,genMenu])menu.addEventListener('keydown',e=>{
+ const buttons=[...menu.querySelectorAll('button:not([hidden])')],i=buttons.indexOf(e.target);
+ if(e.key==='Tab'){dismissMenu(true);return}
+ const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key];
+ if(next!==undefined){e.preventDefault();buttons[(next+buttons.length)%buttons.length].focus()}
+});
+function renameCommand(c){
+ editor('重命名指令','<label>指令名称<input id="cmdName" class="field" required maxlength="100" value="'+esc(c.name)+'"></label><p>已配置的触发语会保留。</p>',()=>{
+  const name=$('cmdName').value.trim(),key=norm(name);
+  if(!key)return '请输入指令名称';
+  const taken=lib().find(t=>t!==c&&[t.name,...t.words].some(w=>norm(w)===key));
+  if(taken)return '名称与「'+taken.name+'」的指令名或触发语重复';
+  if(norm($('query').value)===norm(c.name)&&!c.words.some(w=>norm(w)===norm(c.name)))$('query').value=name;
+  c.name=name;toast('已重命名为「'+name+'」');
+ });
+}
+function deleteCommand(c){
+ editor('删除指令','<p>确定从 '+esc(apps[state.app])+' 的「'+esc(c.cat)+'」分组删除「'+esc(c.name)+'」？该指令的触发语也会一并删除。</p>',()=>{
+  const i=lib().indexOf(c);
+  if(i===-1)return '找不到这条指令';
+  lib().splice(i,1);toast('已删除「'+c.name+'」');
+ });
+ $('commit').textContent='确认删除';$('commit').className='btn destructive';
+}
+function testCommand(c){
+ const d=$('editDialog');
+ d.innerHTML='<form id="editor"><div class="spread"><h3 id="editorTitle">测试指令</h3><button type="button" id="cancelX" class="icon" aria-label="关闭">'+ic('x')+'</button></div>'+
+ '<p>'+esc(apps[state.app])+'　/　'+esc(c.name)+'</p><label>'+(c.words.length?'测试触发语':'测试指令名称')+'<input class="field" id="testWord" maxlength="100" required value="'+esc(c.words[0]||c.name)+'"></label>'+
+ '<div id="testResult" role="status"></div><small>仅在本地模拟，不操作应用，也不写入最近记录。</small>'+
+ '<footer><span class="grow"></span><button class="btn" type="button" id="cancel">关闭</button><button class="btn primary" id="testRun">运行测试</button></footer></form>';
+ bind('cancelX',()=>d.close());bind('cancel',()=>d.close());
+ const check=()=>{
+  const text=$('testWord').value.trim(),match=lookup(text),out=$('testResult');
+  const fail=isMulti(c)?'暂不支持测试多步骤指令':!match?'未匹配到指令':match.id!==c.id?'匹配到了其他指令「'+match.name+'」':c.off?'匹配成功，但指令已停用':'';
+  if(fail){out.innerHTML='<p class="danger">'+esc(fail)+'</p>';return}
+  const original=catalog.find(t=>t.id===c.id);
+  const op=c.steps?.[0]||(match.op==='选择工具'&&original?match.op+' · '+original.name:match.op||c.name);
+  out.innerHTML='<div class="pass">测试通过 · 已匹配「'+esc(c.name)+'」</div><div class="step">'+(c.shortcut?keys(c.shortcut):esc(op))+'</div>';
+ };
+ $('editor').onsubmit=e=>{e.preventDefault();check()};
+ $('testWord').oninput=()=>$('testResult').replaceChildren();
+ presentDialog(d);check();$('testWord').focus();$('testWord').select();
+}
+function editor(title,body,apply,remove,removeLabel='删除'){
+ const d=$('editDialog');
+ d.innerHTML='<form id="editor"><div class="spread"><h3 id="editorTitle">'+title+'</h3><button type="button" id="cancelX" class="icon" aria-label="取消">'+ic('x')+'</button></div>'+body+'<div role="alert" id="warning"></div><footer>'+(remove?'<button type="button" id="remove" class="link danger">'+removeLabel+'</button>':'')+'<span class="grow"></span><button type="button" class="btn" id="cancel">取消</button><button id="commit" class="btn primary">保存</button></footer></form>';
+ const finish=fn=>{const error=fn();if(error){$('warning').textContent=error;return}d.close();save();listCommands();updateMatch()};
+ $('editor').onsubmit=e=>{e.preventDefault();finish(apply)};
+ bind('remove',()=>finish(remove));bind('cancel',()=>d.close());bind('cancelX',()=>d.close());
+ presentDialog(d);const input=d.querySelector('input,select');(input||$('cancel')).focus();if(input?.select)input.select();
+}
+function triggerError(w){
+ if(!norm(w))return '请填写触发语';
+ if(/[，,、;；|\n]/.test(w))return '每条指令只能设置一个触发语，请输入一个短语。';
+ return '';
+}
+function wordForm(c){
+ const adding=!c.words.length;
+ editor(adding?'添加触发语':'编辑触发语','<label>'+esc(c.name)+'<input class="field" id="aliasInput" required maxlength="100" placeholder="输入一个触发语" value="'+esc(c.words[0]||'')+'"></label>',()=>{
+ const w=$('aliasInput').value.trim(),key=norm(w);
+ const error=triggerError(w);if(error)return error;
+ const conflict=lib().find(t=>t!==c&&[t.name,...t.words].some(v=>norm(v)===key));
+ if(conflict)return '「'+conflict.name+'」已使用这条触发语';
+ if(c.words.length&&norm($('query').value)===norm(c.words[0]))$('query').value=w;
+ c.words=[w];
+ },adding?null:()=>{c.words=[]});
+}
+function groupForm(g=''){
+ const set=groupState(),index=set.groups.indexOf(g),members=lib().filter(c=>c.cat===g);
+ editor(g?'管理分组':'新建分组','<label>分组名称<input class="field" id="groupName" required maxlength="24" placeholder="例如，常用修图" value="'+esc(g)+'"></label>'+(members.length?'<p>删除分组后，组内 '+members.length+' 条指令将移至「未分组」。</p>':''),()=>{
+ const name=$('groupName').value.trim();
+ if(!norm(name)||norm(name)==='全部分组')return '请输入有效的分组名称';
+ if(set.groups.some(t=>t!==g&&norm(t)===norm(name)))return '同名分组已存在';
+ if(g){set.groups[index]=name;members.forEach(c=>c.cat=name);if(activeGroup===g)activeGroup=name;set.folded=set.folded.map(t=>t===g?name:t)}
+ else{set.groups.unshift(name);activeGroup='';filter='';$('filter').value='';$('results').scrollTop=0}
+ },!g||(g==='未分组'&&members.length)?null:()=>{
+ set.groups.splice(index,1);set.folded=set.folded.filter(t=>t!==g);
+ if(members.length){if(!set.groups.includes('未分组'))set.groups.push('未分组');members.forEach(c=>c.cat='未分组')}
+ if(activeGroup===g)activeGroup='';
+ },'删除分组');
+}
+function moveForm(c){
+ editor('移动至分组','<label>'+esc(c.name)+'<select class="field" id="destination">'+groupOptions(c.cat)+'</select></label>',()=>{
+ c.cat=$('destination').value;groupState().folded=groupState().folded.filter(t=>t!==c.cat);
+ toast('已移至「'+c.cat+'」');
+ });
+}
+function settings(){
+ const cfg=state.api;
+ $('main').innerHTML='<section class="page"><div class="formrow spread"><div><h3>唤起悬浮指令框</h3><p>点击右侧按钮，按下新的组合键。快捷键在当前页面内生效。</p></div><button class="btn" id="record">'+keys(state.hot)+ic('pencil',14)+'</button></div>'+
+ '<div class="formrow"><h3>外部语言模型</h3><p>用于解析自然语言和生成指令。演示模式仅校验格式，不发送请求。</p>'+
+ '<form id="api"><div class="formgrid"><label>服务类型<select class="field" id="kind"><option>OpenAI 兼容</option><option>本地模型</option></select></label><label>模型名称<input class="field" id="model" required placeholder="输入模型 ID" value="'+esc(cfg.model)+'"></label><label class="full">API 地址<input class="field" id="endpoint" type="url" required value="'+esc(cfg.url)+'"></label><label class="full">API 密钥<div class="field"><input type="password" id="secret" autocomplete="off" placeholder="仅供演示，请勿输入真实密钥"><button class="icon" type="button" id="eye" aria-label="显示或隐藏密钥">'+ic('eye',16)+'</button></div></label></div><div class="spread"><small>密钥仅在当前页面会话内保留。</small><button class="btn primary">保存配置</button></div></form></div></section>';
+ $('kind').value=cfg.kind;$('secret').value=testKey;
+ $('kind').onchange=()=>{let local=$('kind').selectedIndex===1;$('endpoint').value=local?'http://localhost:11434/v1':'https://api.openai.com/v1';$('model').value=local?'qwen3:8b':'gpt-4.1-mini'};
+ bind('eye',()=>{$('secret').type=$('secret').type==='password'?'text':'password'});
+ bind('record',()=>{recording=!recording;$('record').innerHTML=recording?'按下组合键…':keys(state.hot)+ic('pencil',14)});
+ $('api').onsubmit=e=>{e.preventDefault();if(!/^https?:\/\//i.test($('endpoint').value)||!$('model').value.trim())return toast('请填写有效的地址和模型名称');state.api={kind:$('kind').value,url:$('endpoint').value,model:$('model').value.trim()};testKey=$('secret').value;save();toast('已保存演示配置，未连接外部服务')};
+}
+const shortcutDialog=$('shortcutDialog'),conversation=$('conversation');
+function positionDialog(){
+ const d=document.querySelector('dialog[open]');if(!d)return;
+ const rect=$('workspace').getBoundingClientRect();
+ const clamp=(start,end,size,screen)=>{
+  const min=Math.max(0,start)+12,max=Math.min(end,screen)-12-size;
+  return Math.max(min,Math.min(max,(start+end-size)/2));
+ };
+ d.style.maxWidth=Math.max(0,rect.width-24)+'px';
+ d.style.maxHeight=Math.max(0,Math.min(innerHeight,rect.height)-24)+'px';
+ d.style.left=clamp(rect.left,rect.right,d.offsetWidth,innerWidth)+'px';
+ d.style.top=clamp(rect.top,rect.bottom,d.offsetHeight,innerHeight)+'px';
+}
+function presentDialog(d){
+ const win=$('workspace'),r=win.getBoundingClientRect();
+ if(r.bottom>innerHeight||r.top<0)win.scrollIntoView({block:'center',behavior:'instant'});
+ d.showModal();positionDialog();
+}
+const dialogObserver=new ResizeObserver(positionDialog);
+for(const node of [$('workspace'),$('editDialog'),shortcutDialog])dialogObserver.observe(node);
+window.addEventListener('resize',positionDialog);
+window.addEventListener('scroll',positionDialog,{passive:true});
+shortcutDialog.onclose=()=>{if(!shortcutDialog.open)shortcutDialog.replaceChildren()};
+function commitCommand(cmd,editing){
+ if(!editing){
+  const cat=activeGroup||'自定义',set=groupState();
+  if(!set.groups.includes(cat))set.groups.unshift(cat);
+  Object.assign(cmd,{icon:'spark',id:'custom'+Date.now(),cat});
+  lib().unshift(cmd);
+ }else{
+  const oldQuery=lookup($('query').value);
+  Object.assign(editing,cmd);cmd=editing;
+  if(oldQuery?.id===cmd.id&&!lookup($('query').value))$('query').value=cmd.words[0]||cmd.name;
+ }
+ save();if(shortcutDialog.open)shortcutDialog.close();renderPalette();reveal(cmd);
+ toast(editing?'指令已更新':'已保存到「'+cmd.cat+'」');
+}
+function shortcutString(e){
+ const mods=[];
+ if(e.ctrlKey)mods.push('Ctrl');
+ if(e.altKey)mods.push('Alt');
+ if(e.shiftKey)mods.push('Shift');
+ if(e.metaKey)mods.push('Win');
+ if(['Control','Shift','Alt','Meta','AltGraph','Dead','Unidentified','Process'].includes(e.key))return '';
+ const special={' ':'Space','+':'Plus',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Escape:'Esc'};
+ const letter=/^Key[A-Z]$/.test(e.code)?e.code.slice(3):/^Digit[0-9]$/.test(e.code)?e.code.slice(5):null;
+ const key=letter||(/^Numpad/.test(e.code)?e.code.replace('Numpad','Num '):special[e.key]||e.key);
+ if(!key)return '';
+ return [...mods,key].join('+');
+}
+function mountCustom(q,editing){
+ const form=$('customMode');
+ form.innerHTML='<div><label for="customName">指令名称</label><input id="customName" class="field" placeholder="例如，新建图层组" maxlength="100" autocomplete="off"></div>'+
+ '<div><label for="customAlias">触发语<span class="optional">选填</span></label><input class="field" id="customAlias" maxlength="100" autocomplete="off" placeholder="留空时使用指令名称"></div>'+
+ '<div><span class="keylabel" id="keyLabel">快捷键</span><button type="button" class="field" id="shortcutKey" aria-labelledby="keyLabel shortcutKey"></button></div>'+
+ '<div id="customError" role="alert"></div><footer><button class="btn" type="button" id="cancelCustom">取消</button><button class="btn primary" id="saveCustom">'+(editing?'保存修改':'保存到指令库')+'</button></footer>';
+ const name=$('customName'),alias=$('customAlias'),keyButton=$('shortcutKey'),error=$('customError');
+ let chord=editing?.shortcut||'';
+ name.value=editing?.name||'';alias.value=editing?(editing.words[0]||''):q.trim().slice(0,100);
+ const setError=msg=>{error.textContent=msg;positionDialog();if(msg)error.scrollIntoView({block:'nearest'})};
+ alias.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&!chord){e.preventDefault();keyButton.focus()}
+ };
+ form.oninput=()=>setError('');
+ function showKeys(){
+  const active=document.activeElement===keyButton;
+  keyButton.innerHTML=chord?keys(chord)+'<span class="retype">'+(active?'按键更改':'重新录入')+'</span>':
+   '<span>'+(active?'请按下快捷键…':'点击录入快捷键')+'</span><span class="ghostKeys" aria-hidden="true">'+keys('Ctrl+G')+'</span>';
+ }
+ keyButton.onfocus=keyButton.onblur=showKeys;
+ keyButton.onkeydown=e=>{
+  if(e.isComposing||e.key==='Tab')return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Escape'){keyButton.blur();return}
+  if(e.repeat)return;
+  const value=shortcutString(e);
+  if(!value)return;
+  chord=value;showKeys();setError('');
+  keyButton.blur();
+ };
+ showKeys();
+ bind('cancelCustom',()=>shortcutDialog.close());
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const title=name.value.trim();
+  if(!norm(title)){setError('请填写指令名称');name.focus();return}
+  const word=alias.value.trim(),issue=word&&triggerError(word);
+  if(issue){setError(issue);alias.focus();return}
+  if(!chord){setError('请按下要绑定的快捷键');keyButton.focus();return}
+  const labels=new Set([title,word].filter(Boolean).map(norm));
+  const conflict=lib().find(c=>c!==editing&&[c.name,...c.words].some(w=>labels.has(norm(w))));
+  if(conflict){setError('名称或触发语已被「'+conflict.name+'」使用');return}
+  commitCommand({name:title,words:word?[word]:[],shortcut:chord,op:'快捷键 · '+chord},editing);
+ };
+}
+function openShortcut(q='',editing=null){
+ dismissMenu();
+ shortcutDialog.innerHTML='<div class="chathead row">'+ic('keyboard',20)+'<h3 id="shortcutTitle">'+(editing?'编辑快捷键指令':'快捷键指令')+'</h3><small class="trunc">'+esc(apps[state.app])+'</small>'+icon('closeShortcut','x','关闭窗口')+'</div>'+
+ '<form id="customMode" aria-label="快捷键指令"></form>';
+ bind('closeShortcut',()=>shortcutDialog.close());
+ mountCustom(q,editing);presentDialog(shortcutDialog);$('customName').focus();
+}
+function closeChat(restore=false){
+ if(conversation.hidden)return;
+ conversation.hidden=true;conversation.replaceChildren();answer=null;chatLog=[];
+ if(restore)$('gen')?.focus({preventScroll:true});
+}
+function startChat(q=''){
+ if(tab!==1||$('workspace').hidden)showTab(1);
+ dismissMenu();
+ if(conversation.hidden){
+  answer=null;chatLog=[];
+  conversation.innerHTML='<div class="chathead row"><span class="chatAvatar">'+ic('spark',18)+'</span><div class="grow"><h3 id="conversationTitle">自定义指令</h3><small class="trunc">'+esc(apps[state.app])+'</small></div>'+icon('closeChat','x','关闭对话')+'</div>'+
+   '<div id="messages" role="log" aria-label="对话记录"></div>'+
+   '<div class="composer"><textarea id="request" maxlength="100" placeholder="描述想执行的操作…" aria-label="发送消息"></textarea><div class="spread"><small>本地演示 · Enter 发送</small><button class="primary" id="submitMsg" aria-label="发送">'+ic('up',18)+'</button></div></div>';
+  bind('closeChat',()=>closeChat(true));bind('submitMsg',()=>reply($('request').value));
+  $('request').onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();reply(e.target.value)}};
+  conversation.hidden=false;
+  renderChat();
+ }
+ if(q.trim())reply(q);
+ $('request').focus({preventScroll:true});
+ const rect=conversation.getBoundingClientRect();
+ if(rect.top<0||rect.bottom>innerHeight)conversation.scrollIntoView({block:'center'});
+}
+const singleOnly='每条指令只能执行一个操作。请选一个操作单独发送。';
+function parseSingle(text,previous){
+ const q=text.replace(/^(请帮我|帮我|我想|请)/,'').trim();
+ if(!q)return '请输入一个操作。';
+ if(isSequence(q)||/^(?:另外再|添加一个步骤|多加一步|继续添加操作)/.test(q))return singleOnly;
+ const rename=q.match(/^(?:改名|命名)(?:为|叫|成)?[“「]?(.+?)[”」]?$/);
+ if(previous&&rename&&norm(rename[1]))return {...previous,name:rename[1].trim()};
+ if(customApp())return {name:q,op:q};
+ const radius=q.match(/(\d+)\s*(?:像素|px)/i),pct=q.match(/(\d+)\s*[%％]/);
+ if(/[-.]\d/.test(q)||(pct&&Number(pct[1])>100)||(radius&&!Number(radius[1])))return '请输入正整数像素值，或 0 到 100 之间的整数百分比。';
+ const rules=[
+  [/复制|拷贝/,'复制当前图层'],[/新建(?:一个)?(?:空白)?图层/,'新建空白图层'],
+  [/智能对象/,'转换为智能对象'],[/模糊|柔焦/,'高斯模糊 · '+(radius?.[1]||8)+' px'],
+  [/蒙版/,'添加图层蒙版'],[/去色|黑白/,'去色'],[/反相/,'反相'],
+  [/正片叠底/,'混合模式设为正片叠底'],[/柔光/,'混合模式设为柔光'],
+  [/透明度|半透明|[%％]/,'图层不透明度设为 '+(pct?.[1]||50)+'%'],
+  [/铅笔/,'选择铅笔工具'],[/画笔|笔刷/,'选择画笔工具'],[/橡皮擦/,'选择橡皮擦工具'],
+  [/撤销/,'撤销'],[/保存副本/,'保存副本'],[/新建文件/,'新建文件']
+ ];
+ const choices=rules.filter(([re])=>re.test(q));
+ if(choices.length>1)return singleOnly;
+ if(previous&&/^(?:改成|调成|改为|设为|调整为)?\s*\d+\s*(?:像素|px|%|％)$/i.test(q)){
+  if(radius&&previous.op.startsWith('高斯模糊'))return {name:previous.name.replace(/\d+\s*(像素|px)/i,radius[1]+' $1'),op:'高斯模糊 · '+radius[1]+' px'};
+  if(pct&&previous.op.startsWith('图层不透明度'))return {name:previous.name.replace(/\d+\s*[%％]/,pct[1]+'%'),op:'图层不透明度设为 '+pct[1]+'%'};
+  return '当前操作没有这个参数，请重新描述一个操作。';
+ }
+ if(!choices.length)return '暂时没识别出操作。可以试试下面的说法。';
+ return {name:q,op:choices[0][1]};
+}
+function reply(raw){
+ const q=raw.trim();if(!q)return;
+ $('request').value='';chatLog.push(['user',q]);
+ const result=parseSingle(q,answer);
+ answer=typeof result==='string'?null:result;
+ chatLog.push(['reply',answer?'已生成一条指令。你可以继续修改名称或参数。':result]);
+ renderChat();$('request').focus();
+}
+function renderChat(){
+ const suggestions=customApp()?['新建文件','全选','保存副本']:['高斯模糊 8 像素','转换为智能对象','混合模式设为柔光'];
+ const cat=activeGroup||'自定义';
+ const intro='<p class="intro">想让应用做什么？描述一个操作，我会把它整理成一条指令。</p>';
+ $('messages').innerHTML=intro+chatLog.map(([t,m])=>'<div class="'+(t==='user'?'bubble':'reply')+'">'+esc(m)+'</div>').join('')+
+ (answer?'<div class="previewCmd"><div class="pair"><small>指令名</small><strong>'+esc(answer.name)+'</strong></div><div class="pair"><small>操作</small><span>'+esc(answer.op)+'</span></div><div class="spread"><small>分组 · '+esc(cat)+'</small><button class="btn primary" id="saveCmd">保存到指令库</button></div><div id="chatError" role="alert"></div></div>':
+ suggestions.map((s,i)=>'<button class="suggestion" data-suggest="'+i+'">'+esc(s)+ic('arrow',15)+'</button>').join(''));
+ conversation.querySelectorAll('[data-suggest]').forEach(b=>b.onclick=()=>reply(suggestions[b.dataset.suggest]));
+ bind('saveCmd',()=>{
+  if(!answer)return;
+  if(lib().some(c=>[c.name,...c.words].some(w=>norm(w)===norm(answer.name)))){
+   $('chatError').textContent='指令名或触发语已存在，请发送“改名为…”换个名称。';
+   $('messages').scrollTop=$('messages').scrollHeight;return;
+  }
+  const issue=triggerError(answer.name);
+  if(issue){$('chatError').textContent='请先将指令改名为一个短语，例如“改名为柔焦”。';$('messages').scrollTop=$('messages').scrollHeight;return}
+  commitCommand({...answer,words:[answer.name]});
+ });
+ $('messages').scrollTop=$('messages').scrollHeight;
+}
+function hotString(e){let s=[];if(e.ctrlKey)s.push('Ctrl');if(e.shiftKey)s.push('Shift');if(e.altKey)s.push('Alt');let key=e.key===' '?'Space':e.key.length===1?e.key.toUpperCase():e.key;if(!['Control','Shift','Alt','Meta'].includes(key))s.push(key);return s.join('+')}
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||$('editDialog').open||shortcutDialog.open)return;
+ if(menuAnchor){
+  if(e.key==='Escape'){e.preventDefault();dismissMenu(true);return}
+  if(!activeMenu.contains(e.target)||e.ctrlKey||e.altKey)dismissMenu();
+ }
+ if(conversation.contains(e.target)){
+  if(e.key==='Escape'){e.preventDefault();closeChat(true)}
+  return;
+ }
+ if(recording){
+ e.preventDefault();if(e.key==='Escape'){recording=false;$('record').innerHTML=keys(state.hot)+ic('pencil',14);return}
+ if(['Control','Shift','Alt','Meta'].includes(e.key))return;
+ if(!(e.altKey||e.ctrlKey||e.shiftKey)||!(/^[a-zA-Z0-9 ]$|^F\d+$/.test(e.key)))return toast('请使用组合键，例如 Ctrl + Shift + K');
+ state.hot=hotString(e);recording=false;save();$('record').innerHTML=keys(state.hot)+ic('pencil',14);toast('已更新快捷键');return;
+ }
+ if(hotString(e)===state.hot){e.preventDefault();openPalette();return}
+ if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(tab!==1||$('workspace').hidden)showTab(1);if(!$('main').offsetWidth)closeChat();$('filter').focus();$('filter').select()}
+ if(e.key==='Escape'){
+
+ if($('palette').contains(document.activeElement)){$('palette').hidden=true;layout()}
+ else if(!conversation.hidden)closeChat(true);else if($('workspace').classList.contains('max'))$('workspace').classList.remove('max');else openPalette()
+ }
+});
+document.querySelectorAll('.win').forEach(w=>{
+ w.addEventListener('pointerdown',()=>w.style.zIndex=++z);
+ w.querySelectorAll('.drag').forEach(h=>{
+ h.onpointerdown=e=>{if(innerWidth<=1160||e.target.closest('input,button,select,label')||w.classList.contains('max'))return;
+ const r=w.getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(w).transform==='none'?'':getComputedStyle(w).transform);
+ h.setPointerCapture(e.pointerId);
+ h.onpointermove=p=>{let x=Math.min(innerWidth-r.right,Math.max(-r.left,p.clientX-e.clientX)),y=Math.min(innerHeight-r.bottom,Math.max(-r.top,p.clientY-e.clientY));w.style.transform='translate('+(m.e+x)+'px,'+(m.f+y)+'px)'};
+ h.onlostpointercapture=()=>h.onpointermove=null;
+ }});
+});
+let resizeTimer;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{layout();updateMatch()},120)});
+setInterval(renderHist,60000);
+$('query').value=lib()[0]?.words[0]||lib()[0]?.name||'';
+renderPalette();showTab(1);$('query').focus({preventScroll:true});$('query').setSelectionRange($('query').value.length,$('query').value.length);
+</script></body></html>

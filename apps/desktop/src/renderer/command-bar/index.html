@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>自然语言指令</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <main id="palette">
+    <div class="inputRow row drag">
+      <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 8l8 8-8 8" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 6L14 26" stroke="#305cf1" stroke-width="4.6" stroke-linecap="round"/><circle cx="25" cy="24" r="3" fill="#305cf1"/></svg>
+      <input id="command" class="grow" aria-label="Photoshop 指令" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="输入指令…">
+      <button class="btn primary" id="run" title="按 Enter 执行">执行 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v8H4m5-5-5 5 5 5"/></svg></button>
+    </div>
+    <footer>
+      <span class="ps" id="connection" aria-label="Photoshop">Ps</span>
+      <span id="message" class="grow" role="status"></span>
+      <button id="more" aria-controls="history" aria-expanded="false">最近执行 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span class="sep"></span>
+      <button id="pin" class="icon" aria-pressed="false" aria-label="常驻显示" title="常驻显示（当前失去焦点自动隐藏）"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+      <button id="settings" class="icon" aria-label="打开指令库与设置" title="打开指令库与设置"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2.5-.2 2 3.5L20 11v2l1.5 2.7-2 3.5L17 19l-2 1-1 2h-4l-1-2-2-1-2.5.2-2-3.5L4 13v-2L2.5 8.3l2-3.5L7 5zM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0"/></svg></button>
+    </footer>
+    <div class="history" id="history" hidden></div>
+  </main>
+</body>
+</html>

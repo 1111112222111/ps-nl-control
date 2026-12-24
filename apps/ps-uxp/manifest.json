@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 5,
+  "id": "com.psnl.control",
+  "name": "PS 指令",
+  "version": "1.0.0",
+  "main": "index.html",
+  "host": [{ "app": "PS", "minVersion": "27.0.0", "data": { "apiVersion": 2 } }],
+  "entrypoints": [{
+    "type": "panel", "id": "psnl", "label": { "default": "PS 指令" },
+    "minimumSize": { "width": 210, "height": 180 },
+    "preferredDockedSize": { "width": 260, "height": 220 },
+    "preferredFloatingSize": { "width": 280, "height": 230 }
+  }],
+  "requiredPermissions": {
+    "network": {
+      "domains": "all"
+    }
+  }
+}

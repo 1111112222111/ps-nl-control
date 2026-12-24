@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="card">
+    <div class="line">
+      <div id="dot"></div>
+      <span id="status">正在连接</span>
+    </div>
+    <div class="meta">
+      <sp-body id="count">已同步 0 支笔刷</sp-body>
+    </div>
+  </div>
+  <sp-button id="sync" variant="accent" disabled>重新同步</sp-button>
+  <div class="log-box">
+    <sp-body id="last">请启动桌面端</sp-body>
+  </div>
+  <script src="src/index.js"></script>
+</body>
+</html>
